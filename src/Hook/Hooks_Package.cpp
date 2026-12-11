@@ -313,8 +313,11 @@ namespace Hooks_Package {
         }
         LOG_PACKAGE_INFO("NotifyLicenseChanged: {} added, {} removed", addedIds.size(), removedCount);
 
-        // Queue UI removals for the main-thread RunFrame hook to drain.
+        // Queue UI additions + removals for the main-thread RunFrame hook to drain.
         // Never touch MarkAppChange from this (FileWatcher) thread.
+        for (AppId_t id : addedIds) {
+            Hooks_SteamUI::QueueAddition(id);
+        }
         size_t queuedRemovalCount = 0;
         for (AppId_t id : removals) {
             // ParseFile unloads the old file before parsing the replacement.

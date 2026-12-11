@@ -1,5 +1,6 @@
 #include "Hooks_Misc.h"
 #include "HookMacros.h"
+#include "Utils/Config/Config.h"
 #include "Utils/HookSupport/VehCommon.h"
 #include "dllmain.h"
 
@@ -33,16 +34,19 @@ namespace {
         AppId_t appId = static_cast<AppId_t>(pGameID->AppID(true));
         const char* cmdLine = VehCommon::GetArg<const char*>(ctx, 3);
 
-        if (cmdLine && strstr(cmdLine, "-onlinefix"))
+        const bool byCmd = cmdLine && strstr(cmdLine, "-onlinefix");
+        const bool byCfg = Config::IsOnlineFixApp(appId);
+        if (byCmd || byCfg)
         {
             g_OnlineFixRealAppId = appId;
             g_NetworkingSocketsActive = false;
             // Opt out of the P2P appid flip for this game. Launch options are
-            // already per-game in Steam, so this needs no appid list of its own.
-            g_SuppressAppIdFlip = strstr(cmdLine, "-realappid") != nullptr;
+            // already per-game in Steam, or configured in [onlinefix].
+            g_SuppressAppIdFlip = (cmdLine && strstr(cmdLine, "-realappid") != nullptr)
+                               || Config::IsOnlineFixRealAppId(appId);
             pGameID->SetAppID(kOnlineFixAppId);
             LOG_MISC_INFO("SpawnProcess: appid {} -> {}, realappid={}, cmd=\"{}\"",
-                          appId, kOnlineFixAppId, g_SuppressAppIdFlip, cmdLine);
+                          appId, kOnlineFixAppId, g_SuppressAppIdFlip, cmdLine ? cmdLine : "");
         } else {
             g_OnlineFixRealAppId = 0;
             g_SuppressAppIdFlip = false;

@@ -22,7 +22,10 @@ namespace {
         DonateSettings donate;
         std::vector<InjectDll> injectDlls;
         CloudSettings cloud;
+        OnlineFixSettings onlinefix;
     };
+
+    OnlineFixSettings g_onlinefix;
 
     std::mutex g_mutex;
     bool g_loadedOnce = false;
@@ -60,6 +63,7 @@ namespace {
         injectDlls             = snapshot.injectDlls;
         cloudEnabled           = snapshot.cloud.enabled;
         cloudLibrary           = snapshot.cloud.library;
+        g_onlinefix            = snapshot.onlinefix;
     }
 
     void ApplyManifestProvider(const std::string& provider) {
@@ -223,6 +227,22 @@ namespace {
                     snapshot.cloud.library = *val;
             }
 
+            // [onlinefix]
+            if (auto ofix = tbl["onlinefix"].as_table()) {
+                if (auto ids = (*ofix)["appids"].as_array()) {
+                    for (auto& id : *ids) {
+                        if (auto v = id.value<int64_t>())
+                            snapshot.onlinefix.appids.insert(static_cast<AppId_t>(*v));
+                    }
+                }
+                if (auto ids = (*ofix)["real_appids"].as_array()) {
+                    for (auto& id : *ids) {
+                        if (auto v = id.value<int64_t>())
+                            snapshot.onlinefix.realAppids.insert(static_cast<AppId_t>(*v));
+                    }
+                }
+            }
+
             ApplyManifestProvider(snapshot.manifestProvider);
             LoadResult result = ApplySnapshotLocked(snapshot);
             LOG_INFO("Config loaded: manifest.url={} log.level={} lua.paths={} stats.enable_api={} remote.url_templates={}",
@@ -305,6 +325,21 @@ namespace {
             cloudEnabled,
             cloudLibrary,
         };
+    }
+
+    OnlineFixSettings GetOnlineFixSettings() {
+        std::lock_guard lock(g_mutex);
+        return g_onlinefix;
+    }
+
+    bool IsOnlineFixApp(AppId_t appId) {
+        std::lock_guard lock(g_mutex);
+        return g_onlinefix.appids.contains(appId);
+    }
+
+    bool IsOnlineFixRealAppId(AppId_t appId) {
+        std::lock_guard lock(g_mutex);
+        return g_onlinefix.realAppids.contains(appId);
     }
 
 }

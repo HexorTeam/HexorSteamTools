@@ -52,9 +52,10 @@ namespace
         return oFillInAppOverview(pThis, pAppOverview, pApp);
     }
 
-    // Apps to drop from the library: queued off-thread, marked on the UI thread.
+    // Apps to drop/add in the library: queued off-thread, marked on the UI thread.
     std::mutex g_removalMutex;
     std::vector<AppId_t> g_pendingRemovals;
+    std::vector<AppId_t> g_pendingAdditions;
     std::unordered_set<AppId_t> g_removedAppIds;
 
     // ── Depot-config re-eval (instant-complete self-heal) ──────────────────────
@@ -98,9 +99,11 @@ namespace
         if (CAPTURE_READY(GetAppByID) && CAPTURE_READY(MarkAppChange))
         {
             std::vector<AppId_t> draining;
+            std::vector<AppId_t> drainingAdditions;
             {
                 std::lock_guard<std::mutex> lock(g_removalMutex);
                 draining.swap(g_pendingRemovals);
+                drainingAdditions.swap(g_pendingAdditions);
             }
             for (AppId_t appId : draining)
             {
@@ -120,6 +123,24 @@ namespace
                 }
                 
                 oMarkAppChange(g_pAppChangeSource, appId, EAppChangeFlags::AppInfoOrConfig);
+            }
+            for (AppId_t appId : drainingAdditions)
+            {
+                if (!LuaConfig::IsOwned(appId))
+                {
+                    continue;
+                }
+                if (CSteamApp *pApp = oGetAppByID(g_pController, appId, true))
+                {
+                    pApp->OwnershipFlags = k_EAppOwnershipFlags_OwnsLicense;
+                    uint32_t t = LuaConfig::GetPurchaseTime(appId);
+                    if (t)
+                    {
+                        pApp->PurchasedTime = t;
+                    }
+                }
+                oMarkAppChange(g_pAppChangeSource, appId, EAppChangeFlags::AppInfoOrConfig);
+                LOG_STEAMUI_DEBUG("RunFrame: refreshed added/re-enabled appId {}", appId);
             }
 
             // Self-heal: re-eval apps whose depot config came back unusable.
@@ -184,7 +205,16 @@ namespace Hooks_SteamUI
     void QueueRemoval(AppId_t appId)
     {
         std::lock_guard<std::mutex> lock(g_removalMutex);
+        std::erase(g_pendingAdditions, appId);
         g_pendingRemovals.push_back(appId);
+    }
+
+    void QueueAddition(AppId_t appId)
+    {
+        std::lock_guard<std::mutex> lock(g_removalMutex);
+        std::erase(g_pendingRemovals, appId);
+        g_removedAppIds.erase(appId);
+        g_pendingAdditions.push_back(appId);
     }
 
     void CancelRemoval(AppId_t appId)

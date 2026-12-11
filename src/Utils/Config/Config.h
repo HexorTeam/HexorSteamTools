@@ -31,6 +31,11 @@ namespace Config {
         std::string library;
     };
 
+    struct OnlineFixSettings {
+        std::unordered_set<AppId_t> appids;
+        std::unordered_set<AppId_t> realAppids;
+    };
+
     struct LoadResult {
         bool applied = false;
         bool luaPathsChanged = false;
@@ -44,6 +49,9 @@ namespace Config {
     std::vector<std::string> GetLuaPaths();
     std::vector<std::string> GetRemoteUrlTemplates();
     CloudSettings GetCloudSettings();
+    OnlineFixSettings GetOnlineFixSettings();
+    bool IsOnlineFixApp(AppId_t appId);
+    bool IsOnlineFixRealAppId(AppId_t appId);
     bool GetStatsEnableApi();
     bool GetUpdateEnabled();
 

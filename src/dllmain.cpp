@@ -1,5 +1,6 @@
 #include "dllmain.h"
 #include "Hook/HookManager.h"
+#include "Pipe/ControlPipe.h"
 #include "Utils/Config/Config.h"
 #include "Utils/Config/ConfigFileWatcher.h"
 #include "Utils/Config/LuaFileWatcher.h"
@@ -103,6 +104,9 @@ static uint32_t InitThread(OSTPlatform::DynamicLibrary::ModuleHandle selfModule)
     // [cloud].enabled is set and cloud_redirect.dll is present.
     CloudRedirectHost::Initialize(SteamInstallPath);
 
+    // Local named-pipe control server for hexor-cli (\\.\pipe\HexorSteamToolsCtrl).
+    ControlPipe::Start();
+
     // Contributes manifest request codes for depots this account owns, on
     // request. Started after the hooks are in place because it needs the
     // netpacket send path; it idles until the license list resolves anyway.
@@ -130,7 +134,7 @@ static uint32_t InitThread(OSTPlatform::DynamicLibrary::ModuleHandle selfModule)
             if (!AppUpdater::DownloadAndStage(upd, self)) return 0;
 
             const bool restart = OSTPlatform::Dialog::ShowConfirm(
-                "BetterSteamTools Updated!",
+                "HexorSteamTools Updated!",
                 upd.oldVersion + " -> " + upd.newVersion +
                 "\n\nRestart Steam now to apply?");
             if (restart) AppUpdater::RestartSteam();
@@ -173,6 +177,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD dwReason, PVOID pvReserved)
     }
     else if (dwReason == DLL_PROCESS_DETACH && IsSteamHost())
     {
+        ControlPipe::Stop();
         ConfigFileWatcher::Stop();
         LuaFileWatcher::Stop();
         SteamUI::CoreUnhook();

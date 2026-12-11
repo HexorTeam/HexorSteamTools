@@ -129,6 +129,7 @@ add_library(OpenSteamTool SHARED
 
     # Pipe subsystem: generic handshake registry + ProcessInspector core, plus
     # self-contained features that own their primitives.
+    Pipe/ControlPipe.cpp
     Pipe/PipeManager.cpp
     Pipe/ProcessInspector.cpp
     Pipe/Features/DenuvoAuth/DenuvoAuth.cpp

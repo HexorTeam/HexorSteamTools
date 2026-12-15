@@ -147,9 +147,15 @@ void Initialize(const char* steamInstallPath) {
         LOG_INFO("CloudRedirect: stats sync registered");
     }
 
-    // Push the current unlocked-app set without re-locking g_mutex.
+    // Push only non-owned unlocked apps so bought Steam games keep their native cloud saves.
     std::vector<AppId_t> depots = LuaConfig::GetAllDepotIds();
-    std::vector<uint32_t> appIds(depots.begin(), depots.end());
+    std::vector<uint32_t> appIds;
+    appIds.reserve(depots.size());
+    for (AppId_t id : depots) {
+        if (!LuaConfig::IsOwned(id)) {
+            appIds.push_back(id);
+        }
+    }
     g_setApps(appIds.empty() ? nullptr : appIds.data(),
               static_cast<uint32_t>(appIds.size()));
     LOG_INFO("CloudRedirect: registered {} redirected app(s)", appIds.size());
@@ -167,7 +173,13 @@ void SyncAppSet() {
     if (!g_active.load(std::memory_order_acquire) || !g_setApps) return;
 
     std::vector<AppId_t> depots = LuaConfig::GetAllDepotIds();
-    std::vector<uint32_t> appIds(depots.begin(), depots.end());
+    std::vector<uint32_t> appIds;
+    appIds.reserve(depots.size());
+    for (AppId_t id : depots) {
+        if (!LuaConfig::IsOwned(id)) {
+            appIds.push_back(id);
+        }
+    }
     g_setApps(appIds.empty() ? nullptr : appIds.data(),
               static_cast<uint32_t>(appIds.size()));
     LOG_DEBUG("CloudRedirect: re-synced redirected app set ({} app(s))", appIds.size());
@@ -179,6 +191,7 @@ bool IsActive() {
 
 bool IsApp(uint32_t appId) {
     if (!g_active.load(std::memory_order_acquire) || !g_isApp) return false;
+    if (LuaConfig::IsOwned(appId)) return false;
     return g_isApp(appId);
 }
 
@@ -187,6 +200,7 @@ bool HandleCloudRpc(const char* method, uint32_t appId, uint32_t accountId,
                     uint8_t* respBuf, uint32_t respMaxLen,
                     uint32_t* respLen, int32_t* eresult) {
     if (!g_active.load(std::memory_order_acquire) || !g_handleCloudRpc) return false;
+    if (LuaConfig::IsOwned(appId)) return false;
     return g_handleCloudRpc(method, appId, accountId, reqBody, reqLen,
                             respBuf, respMaxLen, respLen, eresult);
 }
@@ -198,11 +212,13 @@ void SetAccountId(uint32_t accountId) {
 
 void NotifyAppRunning(uint32_t appId, bool running) {
     if (!g_active.load(std::memory_order_acquire) || !g_notifyAppRunning) return;
+    if (LuaConfig::IsOwned(appId)) return;
     g_notifyAppRunning(appId, running);
 }
 
 void NotifyStatsStored(uint32_t appId) {
     if (!g_active.load(std::memory_order_acquire) || !g_notifyStatsStored) return;
+    if (LuaConfig::IsOwned(appId)) return;
     g_notifyStatsStored(appId);
 }
 

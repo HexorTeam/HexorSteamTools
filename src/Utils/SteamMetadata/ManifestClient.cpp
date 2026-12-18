@@ -64,10 +64,10 @@ namespace ManifestClient {
     // fallback for when the depot is genuinely unknown, and for the two
     // third-party providers that expose no depot-aware route.
     static constexpr Provider kProviders[] = {
-        Make("wudrm",         "http://gmrc.wudrm.com/manifest/%llu",
-                              nullptr,                                          ParsePlainUint),
         Make("opensteamtool", "https://manifest.opensteamtool.com/%llu",
                               "https://manifest.opensteamtool.com/%u/%u/%llu",  ParsePlainUint),
+        Make("wudrm",         "http://gmrc.wudrm.com/manifest/%llu",
+                              nullptr,                                          ParsePlainUint),
         Make("steamrun",      "https://manifest.steam.run/api/manifest/%llu",
                               nullptr,                                          ParseSteamRunJson),
     };
@@ -78,16 +78,16 @@ namespace ManifestClient {
     bool SetProvider(std::string_view name) {
         std::lock_guard<std::mutex> lock(g_mutex);
         for (const auto& p : kProviders)
-            if (p.name == name) { 
-                g_active = &p; 
-                return true; 
+            if (p.name == name) {
+                g_active = &p;
+                return true;
             }
         return false;
     }
 
     const char* ActiveProviderName() {
         std::lock_guard<std::mutex> lock(g_mutex);
-        return g_active->name.data(); 
+        return g_active->name.data();
     }
 
     // ── request ───────────────────────────────────────────────────

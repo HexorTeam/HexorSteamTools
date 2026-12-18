@@ -362,8 +362,7 @@ namespace Hooks_Package {
             return;
         }
 #else
-        QueuePendingLicenseRefresh();
-        LOG_PACKAGE_DEBUG("NotifyLicenseChanged: queued license refresh for Steam thread");
+        (void)MarkLicenseAsChangedAndProcessUpdates();
 #endif
         LOG_PACKAGE_INFO("NotifyLicenseChanged: {} added, {} removed", addedIds.size(), removedCount);
 

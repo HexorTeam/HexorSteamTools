@@ -12,18 +12,87 @@
 #include "Utils/SteamMetadata/SteamDiagnostics.h"
 
 #include <cstdio>
+#include <cstdlib>
 #include <dlfcn.h>
 #include <filesystem>
 #include <link.h>
+#include <sstream>
 #include <string>
+#include <atomic>
 #include <unistd.h>
 #include <vector>
 
 namespace {
 
+uint32_t InitThread();
+
+// Keep audit inherited by Steam's wrapper chain, but avoid injecting it into
+// Chromium/Steam runtime subprocesses that inherit Steam's environment.
+bool IsAuditLoaded() {
+    static const bool loaded = [] {
+        return std::getenv("LD_AUDIT") != nullptr && std::getenv("LD_AUDIT")[0] != '\0';
+    }();
+    return loaded;
+}
+
 bool IsMainSteamClient() {
     auto exe = OSTPlatform::DynamicLibrary::GetMainExecutablePath();
-    return exe.filename() == "steam";
+    if (exe.filename() == "steam") {
+        return true;
+    }
+    // SLSsteam uses LD_AUDIT and can load into the native Steam client name.
+    return exe.filename() == "steamclient" || exe.filename() == "SLSsteamclient";
+}
+
+bool RunningUnderAudit() {
+    return IsAuditLoaded();
+}
+
+bool IsAuditTargetProcess() {
+    auto exe = OSTPlatform::DynamicLibrary::GetMainExecutablePath();
+    const std::string name = exe.filename().string();
+    return name == "steam" || name == "steamclient" || name == "SLSsteamclient";
+}
+
+void RemoveAuditFromChildEnvironment() {
+    // SLSsteam strips its own LD_AUDIT entries inside steamwebhelper so that
+    // the Chromium/Steam helper tree does not repeatedly load the audit hook.
+    const char* raw = std::getenv("LD_AUDIT");
+    if (!raw || !*raw) {
+        return;
+    }
+    const std::string env = raw;
+    std::string filtered;
+    std::string entry;
+    std::istringstream stream(env);
+    while (std::getline(stream, entry, ':')) {
+        if (entry.empty() || entry.find("HexorSteamTool") != std::string::npos ||
+            entry.find("SLSsteam") != std::string::npos) {
+            continue;
+        }
+        if (!filtered.empty()) filtered.push_back(':');
+        filtered += entry;
+    }
+    if (filtered.empty()) {
+        unsetenv("LD_AUDIT");
+    } else {
+        setenv("LD_AUDIT", filtered.c_str(), 1);
+    }
+}
+
+void ActivateFromAudit() {
+    if (!IsAuditTargetProcess()) {
+        return;
+    }
+    if (OSTPlatform::DynamicLibrary::GetMainExecutablePath().filename() == "steamwebhelper") {
+        RemoveAuditFromChildEnvironment();
+    }
+    static std::atomic<bool> started{false};
+    if (!started.exchange(true)) {
+        OSTPlatform::Thread::StartDetached([]() -> uint32_t {
+            return InitThread();
+        });
+    }
 }
 
 std::string FindLoadedModulePath(const char* filename) {
@@ -125,6 +194,10 @@ uint32_t InitThread() {
 
 __attribute__((constructor)) void OnHexorSteamToolLoad() {
     if (!IsMainSteamClient()) {
+        return;
+    }
+    if (RunningUnderAudit()) {
+        ActivateFromAudit();
         return;
     }
     OSTPlatform::Thread::StartDetached(InitThread);

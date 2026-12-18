@@ -4,7 +4,7 @@ project(OpenSteamTool VERSION 1.0.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_C_STANDARD 11)
-set(OPENSTEAMTOOL_VERSION "${PROJECT_VERSION}" CACHE STRING "Version string embedded into OpenSteamTool.dll")
+set(OPENSTEAMTOOL_VERSION "${PROJECT_VERSION}" CACHE STRING "Version string embedded into HexorSteamTool")
 
 # Allow CMAKE_MSVC_RUNTIME_LIBRARY to control runtime selection for all targets,
 # including dependencies pulled in via FetchContent.
@@ -20,9 +20,14 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 
 
-if(NOT WIN32)
-    message(STATUS "OpenSteamTool: no targets on non-Windows platforms; skipping.")
+if(NOT WIN32 AND NOT (UNIX AND NOT APPLE))
+    message(STATUS "OpenSteamTool: no targets on this platform; skipping.")
     return()
+endif()
+
+if(UNIX AND NOT APPLE)
+    # HexorTeam Linux Port — PIC required for static libs linked into HexorSteamTool.so.
+    set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 endif()
 
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/generated")
@@ -97,9 +102,12 @@ add_subdirectory(OSTPlatform)
 # All Windows-only by construction (PE DLL hijacking + Win32 hooking).
 # ---------------------------------------------------------------------------
 
-# OpenSteamTool — the hook DLL injected into Steam (always 64-bit).
+# HexorSteamTool — the hook library injected into Steam (64-bit).
+# Windows: HexorSteamTool.dll (via dwmapi/xinput1_4 hijack)
+# Linux:   HexorSteamTool.so  (via LD_PRELOAD — HexorTeam Linux Port)
 add_library(OpenSteamTool SHARED
-    dllmain.cpp
+    $<$<PLATFORM_ID:Windows>:dllmain.cpp>
+    $<$<PLATFORM_ID:Linux>:linux_main.cpp>
 
     # Shared utilities
     Utils/Tickets/AppTicket.cpp
@@ -172,8 +180,18 @@ target_link_libraries(OpenSteamTool PRIVATE
     $<$<CONFIG:Release>:libprotobuf-lite>
     tomlplusplus::tomlplusplus
     $<$<CONFIG:Debug>:spdlog::spdlog>
-    Shell32
+    $<$<PLATFORM_ID:Windows>:Shell32>
 )
+
+set_target_properties(OpenSteamTool PROPERTIES
+    OUTPUT_NAME "HexorSteamTool"
+    PREFIX ""
+)
+
+if(UNIX AND NOT APPLE)
+    target_compile_options(OpenSteamTool PRIVATE -Wno-changes-meaning)
+    target_link_options(OpenSteamTool PRIVATE -static-libstdc++ -static-libgcc)
+endif()
 
 # Logging is compiled in only for Debug; Release reduces LOG_* to no-ops.
 target_compile_definitions(OpenSteamTool PRIVATE
@@ -220,37 +238,37 @@ if(OST_TOKEER_URL)
         OST_TOKEER_URL="${OST_TOKEER_URL}")
 endif()
 
-# ---------------------------------------------------------------------------
-# dwmapi.dll hijack — small loader DLL placed alongside Steam.
-# ---------------------------------------------------------------------------
-add_library(dwmapi SHARED
-    dwmapi/dwmapi.cpp
-    dwmapi/dwmapi.def
-)
+if(WIN32)
+    # ---------------------------------------------------------------------------
+    # dwmapi.dll hijack — small loader DLL placed alongside Steam.
+    # ---------------------------------------------------------------------------
+    add_library(dwmapi SHARED
+        dwmapi/dwmapi.cpp
+        dwmapi/dwmapi.def
+    )
 
-# Embed the freshly built dwmapi proxy into OpenSteamTool.dll as a byte array so
-# OST can self-heal a stale/broken on-disk dwmapi.dll (Utils/Update/ProxyHeal).
-# Per-config output (the proxy differs per Debug/Release), in the same generated/
-# dir already on OpenSteamTool's include path. DEPENDS dwmapi orders the build.
-set(_DWMAPI_BLOB "${CMAKE_CURRENT_BINARY_DIR}/generated/$<CONFIG>/dwmapi_blob.gen.h")
-add_custom_command(
-    OUTPUT "${_DWMAPI_BLOB}"
-    COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/generated/$<CONFIG>"
-    COMMAND ${CMAKE_COMMAND}
-        -DIN=$<TARGET_FILE:dwmapi>
-        -DOUT=${_DWMAPI_BLOB}
-        -DSYMBOL=kDwmapiProxy
-        -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/Bin2Header.cmake"
-    DEPENDS dwmapi
-    COMMENT "Embedding dwmapi proxy into OpenSteamTool"
-    VERBATIM
-)
-target_sources(OpenSteamTool PRIVATE "${_DWMAPI_BLOB}")
+    # Embed the freshly built dwmapi proxy into HexorSteamTool.dll as a byte array so
+    # OST can self-heal a stale/broken on-disk dwmapi.dll (Utils/Update/ProxyHeal).
+    set(_DWMAPI_BLOB "${CMAKE_CURRENT_BINARY_DIR}/generated/$<CONFIG>/dwmapi_blob.gen.h")
+    add_custom_command(
+        OUTPUT "${_DWMAPI_BLOB}"
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/generated/$<CONFIG>"
+        COMMAND ${CMAKE_COMMAND}
+            -DIN=$<TARGET_FILE:dwmapi>
+            -DOUT=${_DWMAPI_BLOB}
+            -DSYMBOL=kDwmapiProxy
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/Bin2Header.cmake"
+        DEPENDS dwmapi
+        COMMENT "Embedding dwmapi proxy into HexorSteamTool"
+        VERBATIM
+    )
+    target_sources(OpenSteamTool PRIVATE "${_DWMAPI_BLOB}")
 
-# ---------------------------------------------------------------------------
-# xinput1_4.dll hijack — secondary loader DLL placed alongside Steam.
-# ---------------------------------------------------------------------------
-add_library(xinput1_4 SHARED
-    xinput1_4/xinput1_4.cpp
-    xinput1_4/xinput1_4.def
-)
+    # ---------------------------------------------------------------------------
+    # xinput1_4.dll hijack — secondary loader DLL placed alongside Steam.
+    # ---------------------------------------------------------------------------
+    add_library(xinput1_4 SHARED
+        xinput1_4/xinput1_4.cpp
+        xinput1_4/xinput1_4.def
+    )
+endif()

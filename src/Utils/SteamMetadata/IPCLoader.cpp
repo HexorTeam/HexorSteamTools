@@ -166,7 +166,11 @@ bool Load(const std::string& steamclientPath)
     });
 
     if (!r.ok) {
+#ifdef _WIN32
         ShowMissingPopup(r.sha256.empty() ? "(hash failed)" : r.sha256);
+#else
+        LOG_WARN("IPCLoader: no IPC TOML for Linux steamclient (sha={})", r.sha256);
+#endif
         return false;
     }
 

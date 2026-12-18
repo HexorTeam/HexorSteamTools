@@ -32,10 +32,20 @@ namespace {
                 }
             }
         }
-        // Expected shape: ".../<DepotId>\DecryptionKey"
-        if (size_t last = name.find("\\DecryptionKey"); last != std::string::npos) {
-            if (size_t start = name.find_last_of("\\", last - 1); start != std::string::npos) {
-                AppId_t depotId = std::stoul(name.substr(start + 1, last - start - 1));
+        // Expected shape: ".../<DepotId>\DecryptionKey" (or '/' on Linux)
+#ifndef _WIN32
+        // HexorTeam Linux Port — normalize '/' to '\' for ConfigStore key matching.
+        std::string normName = name;
+        for (char& c : normName) {
+            if (c == '/') c = '\\';
+        }
+        const std::string& matchName = normName;
+#else
+        const std::string& matchName = name;
+#endif
+        if (size_t last = matchName.find("\\DecryptionKey"); last != std::string::npos) {
+            if (size_t start = matchName.find_last_of("\\", last - 1); start != std::string::npos) {
+                AppId_t depotId = std::stoul(matchName.substr(start + 1, last - start - 1));
                 if (const auto& key = LuaConfig::GetDecryptionKey(depotId); !key.empty()) {
                     if (KeySize >= key.size()) {
                         LOG_DECRYPTIONKEY_INFO("Providing decryption key for depot {}: {}", depotId,

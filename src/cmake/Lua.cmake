@@ -14,6 +14,7 @@ FetchContent_Declare(
     TLS_VERIFY OFF
 )
 FetchContent_MakeAvailable(lua)
+FetchContent_GetProperties(lua)
 
 # The Lua tarball ships only Makefiles, so we build a static library here.
 file(GLOB LUA_CORE_SOURCES "${lua_SOURCE_DIR}/src/*.c")

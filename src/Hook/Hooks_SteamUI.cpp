@@ -166,6 +166,14 @@ namespace
                         std::lock_guard<std::mutex> lock(g_reevalMutex);
                         n = ++g_reevalAttempts[appId];
                     }
+#ifndef _WIN32
+                    // HexorTeam Linux Port — ensure newly-fetched appinfo also gets OwnsLicense in SteamUI.
+                    if (LuaConfig::IsOwned(appId)) {
+                        if (CSteamApp *pApp = oGetAppByID(g_pController, appId, true)) {
+                            pApp->OwnershipFlags = k_EAppOwnershipFlags_OwnsLicense;
+                        }
+                    }
+#endif
                     oMarkAppChange(g_pAppChangeSource, appId, EAppChangeFlags::AppInfoOrConfig);
                     LOG_STEAMUI_DEBUG("[reeval] MarkAppChange app {} (attempt {}/{})",
                                       appId, n, kMaxReeval);
@@ -211,10 +219,16 @@ namespace Hooks_SteamUI
 
     void QueueAddition(AppId_t appId)
     {
-        std::lock_guard<std::mutex> lock(g_removalMutex);
-        std::erase(g_pendingRemovals, appId);
-        g_removedAppIds.erase(appId);
-        g_pendingAdditions.push_back(appId);
+        {
+            std::lock_guard<std::mutex> lock(g_removalMutex);
+            std::erase(g_pendingRemovals, appId);
+            g_removedAppIds.erase(appId);
+            g_pendingAdditions.push_back(appId);
+        }
+#ifndef _WIN32
+        // HexorTeam Linux Port — re-fire MarkAppChange after async appinfo download settles.
+        QueueReeval(appId);
+#endif
     }
 
     void CancelRemoval(AppId_t appId)

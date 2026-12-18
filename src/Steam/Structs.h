@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstring>
+
 // Layout of the in-memory structures we manipulate from hooks. Most of
 // these mirror Valve internal classes (CUtlVector, PackageInfo, etc.) and
 // are kept in lockstep with steamclient(64).dll.

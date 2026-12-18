@@ -25,12 +25,25 @@ namespace {
     constexpr uint64_t kInjectedPkgAccessToken = 10660652434190618804ull;
 
     bool MarkLicenseAsChangedAndProcessUpdates() {
+#ifdef _WIN32
         if (!g_pCUser || !oMarkLicenseAsChanged || !oProcessPendingLicenseUpdates) {
             LOG_PACKAGE_WARN("MarkLicenseAsChangedAndProcessUpdates: dependencies not ready, skipping");
             return false;
         }
         oMarkLicenseAsChanged(g_pCUser, kInjectedPackageId, true);
         oProcessPendingLicenseUpdates(g_pCUser);
+#else
+        // HexorTeam Linux Port — ProcessPendingLicenseUpdates (CUser::RunPendingLicensesCheck callee)
+        // refreshes owned apps/licenses without requiring MarkLicenseAsChanged.
+        if (!g_pCUser || !oProcessPendingLicenseUpdates) {
+            LOG_PACKAGE_WARN("MarkLicenseAsChangedAndProcessUpdates: dependencies not ready, skipping");
+            return false;
+        }
+        if (oMarkLicenseAsChanged) {
+            oMarkLicenseAsChanged(g_pCUser, kInjectedPackageId, true);
+        }
+        oProcessPendingLicenseUpdates(g_pCUser);
+#endif
         LOG_PACKAGE_DEBUG("MarkLicenseAsChangedAndProcessUpdates: marked package {} as changed and processed updates", kInjectedPackageId);
         return true;
     }
@@ -44,8 +57,27 @@ namespace {
 
     bool CUtlMemoryGrowWrap(CUtlVector<AppId_t>* pVec, int grow_size) {
         if (!oCUtlMemoryGrow) {
+#ifndef _WIN32
+            // HexorTeam Linux Port — grow CUtlVector<AppId_t> directly when CUtlMemoryGrow pattern is absent.
+            if (!pVec || grow_size <= 0) return false;
+            const int oldSize = pVec->m_Size;
+            const int needed = oldSize + grow_size;
+            if (needed > pVec->m_Memory.m_nAllocationCount) {
+                const int newCap = needed + 16;
+                auto* newBuf = static_cast<AppId_t*>(std::malloc(static_cast<size_t>(newCap) * sizeof(AppId_t)));
+                if (!newBuf) return false;
+                if (oldSize > 0 && pVec->m_Memory.m_pMemory) {
+                    std::memcpy(newBuf, pVec->m_Memory.m_pMemory, static_cast<size_t>(oldSize) * sizeof(AppId_t));
+                }
+                pVec->m_Memory.m_pMemory = newBuf;
+                pVec->m_Memory.m_nAllocationCount = newCap;
+            }
+            pVec->m_Size = needed;
+            return true;
+#else
             LOG_PACKAGE_WARN("CUtlMemoryGrow: oCUtlMemoryGrow not ready, cannot grow");
             return false;
+#endif
         }
         return oCUtlMemoryGrow(pVec, grow_size);
     }
@@ -308,8 +340,13 @@ namespace Hooks_Package {
 
         // Mark package 0 as changed and trigger library refresh.
         if (!MarkLicenseAsChangedAndProcessUpdates()) {
+#ifdef _WIN32
             LOG_PACKAGE_WARN("NotifyLicenseChanged: failed to mark license as changed");
             return;
+#else
+            // HexorTeam Linux Port — continue to SteamUI queue even if CUser license helpers are unresolved.
+            LOG_PACKAGE_DEBUG("NotifyLicenseChanged: license helpers unavailable on Linux, proceeding to SteamUI queue");
+#endif
         }
         LOG_PACKAGE_INFO("NotifyLicenseChanged: {} added, {} removed", addedIds.size(), removedCount);
 

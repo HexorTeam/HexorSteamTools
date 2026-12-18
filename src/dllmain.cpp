@@ -114,7 +114,7 @@ static uint32_t InitThread(OSTPlatform::DynamicLibrary::ModuleHandle selfModule)
 
     // Register the bst:// URI scheme so the website can drive code redemption via this
     // DLL (rundll32 handler). HKCU, no admin; idempotent.
-    TokeerBridge::RegisterUriScheme(std::string(SteamInstallPath) + "\\OpenSteamTool.dll");
+    TokeerBridge::RegisterUriScheme(std::string(SteamInstallPath) + "\\HexorSteamTool.dll");
 
     // Optional self-update check. Runs on its own detached thread so the network
     // round-trip never delays hook installation; a staged DLL applies next launch.
@@ -126,7 +126,7 @@ static uint32_t InitThread(OSTPlatform::DynamicLibrary::ModuleHandle selfModule)
 #ifdef OST_ENABLE_UPDATER
     if (Config::GetUpdateEnabled()) {
         OSTPlatform::Thread::StartDetached([] () -> uint32_t {
-            const std::string self = std::string(SteamInstallPath) + "\\OpenSteamTool.dll";
+            const std::string self = std::string(SteamInstallPath) + "\\HexorSteamTool.dll";
             AppUpdater::CleanupStagedBackup(self);
 
             const AppUpdater::CheckResult upd = AppUpdater::Check();

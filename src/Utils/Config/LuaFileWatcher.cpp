@@ -91,7 +91,12 @@ std::vector<FileChange> ToFileChanges(
     result.reserve(changes.size());
     for (const auto& change : changes) {
         if (change.relativePath.empty()) continue;
+#ifdef _WIN32
         result.push_back({dir + "\\" + change.relativePath, FromPlatformAction(change.action)});
+#else
+        // HexorTeam Linux Port — POSIX directory separator for inotify relative paths.
+        result.push_back({dir + "/" + change.relativePath, FromPlatformAction(change.action)});
+#endif
     }
     return result;
 }

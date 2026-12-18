@@ -5,7 +5,11 @@
 #include "Utils/Config/Config.h"
 #include "Utils/Logging/Log.h"
 
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include <pthread.h>
+#endif
 
 #include <chrono>
 #include <cstdint>
@@ -97,8 +101,13 @@ namespace {
         fs::create_directories(dest.parent_path(), ec); // no-op if it exists
 
         // Unique-ish temp beside the target so the rename stays on one volume.
+#ifdef _WIN32
         const fs::path tmp = fs::path(dest).concat(
             std::format(".{}.tmp", ::GetCurrentThreadId()));
+#else
+        const fs::path tmp = fs::path(dest).concat(
+            std::format(".{}.tmp", static_cast<unsigned long>(pthread_self())));
+#endif
 
         {
             std::ofstream ofs(tmp, std::ios::binary | std::ios::trunc);
@@ -116,6 +125,7 @@ namespace {
             }
         }
 
+#ifdef _WIN32
         if (!MoveFileExA(tmp.string().c_str(), dest.string().c_str(),
                          MOVEFILE_REPLACE_EXISTING)) {
             LOG_MANIFEST_WARN("ManifestCache: rename {} -> {} failed (error={})",
@@ -123,6 +133,15 @@ namespace {
             fs::remove(tmp, ec);
             return false;
         }
+#else
+        fs::rename(tmp, dest, ec);
+        if (ec) {
+            LOG_MANIFEST_WARN("ManifestCache: rename {} -> {} failed ({})",
+                              tmp.string(), dest.string(), ec.message());
+            fs::remove(tmp, ec);
+            return false;
+        }
+#endif
         return true;
     }
 

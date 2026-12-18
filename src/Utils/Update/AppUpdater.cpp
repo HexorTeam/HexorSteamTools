@@ -9,6 +9,7 @@
 
 #include <toml++/toml.hpp>
 
+#ifdef _WIN32
 #include <windows.h>
 
 #include <cctype>
@@ -179,3 +180,12 @@ void RestartSteam()
 }
 
 } // namespace AppUpdater
+#else
+// HexorTeam Linux Port — Windows DLL self-updater disabled on Linux.
+namespace AppUpdater {
+    CheckResult Check() { return {}; }
+    bool DownloadAndStage(const CheckResult&, const std::string&) { return false; }
+    void CleanupStagedBackup(const std::string&) {}
+    void RestartSteam() {}
+} // namespace AppUpdater
+#endif

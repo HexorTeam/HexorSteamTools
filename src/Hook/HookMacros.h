@@ -10,6 +10,13 @@
 #include "OSTPlatform/include/Detour.h"
 #include "Utils/SteamMetadata/PatternLoader.h"
 
+#ifndef _WIN32
+// HexorTeam Linux Port — System V AMD64 ABI ignores Win32 __fastcall and __int64.
+#include <cstdint>
+#define __fastcall
+#define __int64 int64_t
+#endif
+
 // ── transaction helpers ─────────────────────────────────────────
 #define HOOK_BEGIN()                          \
     do {                                       \

@@ -5,6 +5,7 @@
 // process (NOT steam.exe), so the DLL's injection init never runs here — the bridge does
 // all its work standalone (registry credential store + HTTP + clipboard).
 
+#ifdef _WIN32
 #include "Utils/Tokeer/TokeerBridge.h"
 #include "Utils/Logging/Log.h"
 #include "OSTPlatform/include/DynamicLibrary.h"
@@ -25,3 +26,4 @@ extern "C" __declspec(dllexport) void CALLBACK TokeerUri(HWND, HINSTANCE, LPSTR 
 
     TokeerBridge::HandleUri(lpszCmdLine ? std::string(lpszCmdLine) : std::string());
 }
+#endif

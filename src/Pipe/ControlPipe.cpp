@@ -10,6 +10,7 @@
 #include "Utils/Logging/Log.h"
 #include "Utils/Update/AppUpdater.h"
 
+#ifdef _WIN32
 #include <Windows.h>
 #include <atomic>
 #include <charconv>
@@ -144,3 +145,10 @@ namespace {
     }
 
 } // namespace ControlPipe
+#else
+// HexorTeam Linux Port — ControlPipe Windows named pipe stub on Linux.
+namespace ControlPipe {
+    void Start() {}
+    void Stop() {}
+} // namespace ControlPipe
+#endif

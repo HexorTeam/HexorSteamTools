@@ -7,6 +7,7 @@
 #include "Utils/Logging/Log.h"
 #include "OSTPlatform/include/DynamicLibrary.h"
 
+#ifdef _WIN32
 #include <windows.h>
 #include <shellapi.h>
 
@@ -260,3 +261,11 @@ void RegisterUriScheme(const std::string& dllPath) {
 }
 
 } // namespace TokeerBridge
+#else
+// HexorTeam Linux Port — Windows HKCU URI bridge stub on Linux.
+namespace TokeerBridge {
+    void HandleUri(const std::string&) {}
+    void Redeem(const std::string&) {}
+    void RegisterUriScheme(const std::string&) {}
+} // namespace TokeerBridge
+#endif

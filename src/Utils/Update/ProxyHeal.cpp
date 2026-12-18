@@ -3,6 +3,7 @@
 #include "OSTPlatform/include/Hash.h"
 #include "Utils/Logging/Log.h"
 
+#ifdef _WIN32
 #include <windows.h>
 
 #include <filesystem>
@@ -80,3 +81,9 @@ void EnsureDwmapiProxy(const std::string& steamInstallDir)
 }
 
 }  // namespace ProxyHeal
+#else
+// HexorTeam Linux Port — dwmapi.dll proxy heal is Windows-only.
+namespace ProxyHeal {
+void EnsureDwmapiProxy(const std::string&) {}
+}  // namespace ProxyHeal
+#endif

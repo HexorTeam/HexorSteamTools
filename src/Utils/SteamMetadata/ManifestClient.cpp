@@ -16,8 +16,8 @@ namespace ManifestClient {
 
     static bool ParsePlainUint(std::string_view body, uint64_t* out) {
         uint64_t code = 0;
-        auto [_, ec] = std::from_chars(body.data(), body.data() + body.size(), code);
-        if (ec != std::errc{}) return false;
+        auto [end, ec] = std::from_chars(body.data(), body.data() + body.size(), code);
+        if (ec != std::errc{} || end != body.data() + body.size()) return false;
         *out = code;
         return true;
     }
@@ -64,15 +64,15 @@ namespace ManifestClient {
     // fallback for when the depot is genuinely unknown, and for the two
     // third-party providers that expose no depot-aware route.
     static constexpr Provider kProviders[] = {
-        Make("opensteamtool", "https://manifest.opensteamtool.com/%llu",
-                              "https://manifest.opensteamtool.com/%u/%u/%llu",  ParsePlainUint),
         Make("wudrm",         "http://gmrc.wudrm.com/manifest/%llu",
                               nullptr,                                          ParsePlainUint),
+        Make("opensteamtool", "https://manifest.opensteamtool.com/%llu",
+                              "https://manifest.opensteamtool.com/%u/%u/%llu",  ParsePlainUint),
         Make("steamrun",      "https://manifest.steam.run/api/manifest/%llu",
                               nullptr,                                          ParseSteamRunJson),
     };
 
-    static const Provider* g_active = &kProviders[0];   // opensteamtool
+    static const Provider* g_active = &kProviders[0];   // wudrm
     static std::mutex      g_mutex;
 
     bool SetProvider(std::string_view name) {

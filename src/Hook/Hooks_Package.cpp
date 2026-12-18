@@ -48,12 +48,18 @@ namespace {
         return true;
     }
 
+#ifndef _WIN32
+    void QueuePendingLicenseRefresh() {
+        g_licenseRefreshPending = true;
+    }
+
     void TryProcessPendingLicenseRefresh() {
         if (!g_licenseRefreshPending)
             return;
         if (MarkLicenseAsChangedAndProcessUpdates())
             g_licenseRefreshPending = false;
     }
+#endif
 
     bool CUtlMemoryGrowWrap(CUtlVector<AppId_t>* pVec, int grow_size) {
         if (!oCUtlMemoryGrow) {
@@ -229,6 +235,18 @@ namespace {
         }
 
         bool result = oCheckAppOwnership(pObj, appId, pOwn);
+        TryProcessPendingLicenseRefresh();
+        if (pOwn && pOwn->ExistInPackageNums <= 1 && LuaConfig::HasDepot(appId, false)) {
+            g_pCUser = pObj;
+            pOwn->PackageId = kInjectedPackageId;
+            pOwn->ReleaseState = EAppReleaseState::Released;
+            pOwn->bOwnsLicense = true;
+            pOwn->bFreeLicense = false;
+            TryProcessPendingLicenseRefresh();
+            if (!g_pInjectedPackageInfo) TryInitFakeLicenseOnce();
+            result = true;
+            LOG_PACKAGE_DEBUG("CheckAppOwnership Linux: app {} visible before injected package init", appId);
+        }
         TryInitFakeLicenseOnce();
         Hooks_Package::TryDumpOwnedDepots();
 
@@ -338,16 +356,15 @@ namespace Hooks_Package {
             return;
         }
 
-        // Mark package 0 as changed and trigger library refresh.
-        if (!MarkLicenseAsChangedAndProcessUpdates()) {
 #ifdef _WIN32
+        if (!MarkLicenseAsChangedAndProcessUpdates()) {
             LOG_PACKAGE_WARN("NotifyLicenseChanged: failed to mark license as changed");
             return;
-#else
-            // HexorTeam Linux Port — continue to SteamUI queue even if CUser license helpers are unresolved.
-            LOG_PACKAGE_DEBUG("NotifyLicenseChanged: license helpers unavailable on Linux, proceeding to SteamUI queue");
-#endif
         }
+#else
+        QueuePendingLicenseRefresh();
+        LOG_PACKAGE_DEBUG("NotifyLicenseChanged: queued license refresh for Steam thread");
+#endif
         LOG_PACKAGE_INFO("NotifyLicenseChanged: {} added, {} removed", addedIds.size(), removedCount);
 
         // Queue UI additions + removals for the main-thread RunFrame hook to drain.

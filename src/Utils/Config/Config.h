@@ -42,6 +42,7 @@ namespace Config {
     };
 
     LoadResult Load(const std::string& configPath);
+    std::string ResolveConfigPath(const std::string& steamRoot);
 
     ManifestTimeouts GetManifestTimeouts();
     LogLevel GetLogLevel();

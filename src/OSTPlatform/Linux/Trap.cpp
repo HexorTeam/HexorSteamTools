@@ -1,4 +1,7 @@
 // HexorTeam Linux Port — Original Linux SIGTRAP handler (with int3 RIP rewind & TRAP_TRACE single-step) by HexorTeam.
+// Source: https://github.com/HexorTeam/HexorSteamTools
+// Ported by: Exphert
+
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
 #endif

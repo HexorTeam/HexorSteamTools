@@ -1,4 +1,7 @@
 // HexorTeam Linux Port — Runtime dlopen(libcurl) HTTP client (zero link-time libcurl dep for SteamRT).
+// Source: https://github.com/HexorTeam/HexorSteamTools
+// Ported by: Exphert
+
 #include "include/Http.h"
 
 #include <algorithm>

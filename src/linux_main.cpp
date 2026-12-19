@@ -157,7 +157,9 @@ uint32_t InitThread() {
     std::snprintf(SteamclientPath,  kRuntimePathCapacity, "%s", clientPath.c_str());
     std::snprintf(SteamUIPath,      kRuntimePathCapacity, "%s", uiPath.c_str());
     std::snprintf(LuaDir,           kRuntimePathCapacity, "%s/config/stplug-in", SteamInstallPath);
-    std::snprintf(ConfigPath,       kRuntimePathCapacity, "%s/opensteamtool.toml", SteamInstallPath);
+    // Primary: <Steam>/hexorsteamtool.toml. Legacy fallback: <Steam>/opensteamtool.toml.
+    const std::string configPath = Config::ResolveConfigPath(SteamInstallPath);
+    std::snprintf(ConfigPath, kRuntimePathCapacity, "%s", configPath.c_str());
 
     auto selfHandle = OSTPlatform::DynamicLibrary::GetLoaded("HexorSteamTool.so");
     Log::Init(selfHandle ? selfHandle : client_hModule);

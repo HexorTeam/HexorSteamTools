@@ -34,7 +34,7 @@ jobs:
           $ErrorActionPreference = 'Continue'
           $ver  = "${{ github.event.inputs.version }}"
           $repo = "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
-          $hash = (Get-FileHash ".\build\Release\OpenSteamTool.dll" -Algorithm SHA256).Hash.ToLower()
+          $hash = (Get-FileHash ".\build\Release\HexorSteamTool.dll" -Algorithm SHA256).Hash.ToLower()
 
           git clone --branch updates --single-branch $repo pub
           if (-not (Test-Path pub/.git)) {   # first run: create the orphan branch
@@ -48,11 +48,11 @@ jobs:
 
           $dir = "pub/opensteamtool/$ver"
           New-Item -ItemType Directory -Force $dir | Out-Null
-          Copy-Item ".\build\Release\OpenSteamTool.dll" "$dir/OpenSteamTool.dll" -Force
-          [IO.File]::WriteAllText((Resolve-Path $dir).Path + "/OpenSteamTool.dll.sha256", $hash)
+          Copy-Item ".\build\Release\HexorSteamTool.dll" "$dir/HexorSteamTool.dll" -Force
+          [IO.File]::WriteAllText((Resolve-Path $dir).Path + "/HexorSteamTool.dll.sha256", $hash)
           $lines = @(
             "version = `"$ver`""
-            "path    = `"opensteamtool/$ver/OpenSteamTool.dll`""
+            "path    = `"opensteamtool/$ver/HexorSteamTool.dll`""
             "sha256  = `"$hash`""
           )
           Set-Content -Path "pub/opensteamtool/latest.toml" -Value $lines -Encoding ascii
@@ -121,7 +121,7 @@ jobs:
 
             Download `OpenSteamTool-${{ github.event.inputs.version }}-Release.zip` (or the `-Debug` variant if you need logging to `<steam>/opensteamtool directory`).
 
-            Extract and copy `dwmapi.dll`, `xinput1_4.dll` and `OpenSteamTool.dll` to your Steam root directory (e.g. `C:\Program Files (x86)\Steam`).
+            Extract and copy `dwmapi.dll`, `xinput1_4.dll` and `HexorSteamTool.dll` to your Steam root directory (e.g. `C:\Program Files (x86)\Steam`).
 
             Create a Lua config directory (for example `C:\Program Files (x86)\Steam\config\stplug-in`) and place your Lua scripts there.
           files: |
@@ -129,6 +129,7 @@ jobs:
             OpenSteamTool-${{ github.event.inputs.version }}-Debug.zip
 
   build-linux:
+    needs: build
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4

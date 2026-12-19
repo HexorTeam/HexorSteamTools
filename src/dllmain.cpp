@@ -33,7 +33,10 @@ bool InitializeSteamComponents()
     sprintf_s(SteamUIPath,     kRuntimePathCapacity, "%s\\steamui.dll",        SteamInstallPath);
     sprintf_s(DiversionPath,   kRuntimePathCapacity, "%s\\bin\\diversion.dll", SteamInstallPath);
     sprintf_s(LuaDir,          kRuntimePathCapacity, "%s\\config\\stplug-in",  SteamInstallPath);
-    sprintf_s(ConfigPath,      kRuntimePathCapacity, "%s\\opensteamtool.toml", SteamInstallPath);
+    ConfigPath[0] = '\0';
+    // Primary: <Steam>/hexorsteamtool.toml. Legacy fallback: <Steam>/opensteamtool.toml.
+    const std::string configPath = Config::ResolveConfigPath(SteamInstallPath);
+    sprintf_s(ConfigPath, kRuntimePathCapacity, "%s", configPath.c_str());
     
     client_hModule = OSTPlatform::DynamicLibrary::Load(SteamclientPath);
     if (!client_hModule) {

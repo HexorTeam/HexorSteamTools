@@ -1,7 +1,7 @@
 <div align="center">
   <img src="docs/bst.png" width="100%" alt="BetterSteamTools logo">
 
-  <h1>BetterSteamTools - a fork of OpenSteamTools!</h1>
+  <h1>HexorSteamTools - a fork of BetterSteamTools! (OpenSteamTools fork)</h1>
 
   <p>
     <strong>Open-Source Steam Unlock Tool</strong>
@@ -10,7 +10,7 @@
   <p>
     <img src="https://img.shields.io/badge/C%2B%2B-20%2B-2ea44f?logo=cplusplus&logoColor=white" alt="C++ 20+">
     <img src="https://img.shields.io/badge/CMake-3.20%2B-2ea44f?logo=cmake&logoColor=white" alt="CMake 3.20+">
-    <img src="https://img.shields.io/badge/Windows-only-d73a49?logo=windows&logoColor=white" alt="Windows only">
+    <img src="https://img.shields.io/badge/Windows%20%7C%20Linux-supported-2ea44f?logo=linux&logoColor=white" alt="Windows and Linux supported">
     <a href="https://deepwiki.com/OpenSteam001/OpenSteamTool">
       <img src="https://deepwiki.com/badge.svg" alt="Ask DeepWiki">
     </a>
@@ -105,6 +105,38 @@ The `extract_tickets` tool dumps the `AppTicket` and `ETicket` hex strings you n
   Once P2P starts, `-onlinefix` normally reports the fake AppId (480) when the game asks Steam *which game am I* — some titles need that for their networking to line up. Others read the same answer during startup, get 480 instead of their own AppId, and break on it. `-realappid` keeps the 480 spoof everywhere else (so ownership and matchmaking still work) while answering that one question honestly.
 
   Known to need it: Bodycam (2406770). If a game works without it, leave it off.
+
+## Linux support
+
+Linux support is experimental. The Linux build produces `HexorSteamTool.so`, loaded into Steam with `LD_PRELOAD`.
+
+Requirements:
+- 64-bit Linux
+- 64-bit Linux Steam client
+- CMake 3.20+
+- Ninja
+- A C++20 compiler
+
+Build:
+```bash
+cmake -S src -B build-linux -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build-linux --parallel 4
+```
+
+Output: `build-linux/HexorSteamTool.so`
+
+Run Steam with the absolute path to the library:
+```bash
+LD_PRELOAD="/absolute/path/HexorSteamTool.so" steam
+```
+
+Keep `hexorsteamtool.toml` in the Steam root. `opensteamtool.toml` remains supported as a fallback. Lua configuration uses the same `<Steam>/config/stplug-in` directory as Windows.
+
+Linux limitations:
+- `extract_tickets.exe` is Windows-only.
+- The Linux credential-store backend for Denuvo `AppTicket`/`ETicket` is not implemented.
+- Game-process DLL injection is Windows-only.
+- Steam updates can require updated Linux hook patterns.
 
 ## Future
 - Steam Cloud synchronization support.(This is a huge project)
@@ -273,21 +305,29 @@ The log level is controlled by `[log] level` in `opensteamtool.toml`.
 ## Build
 
 ### Requirements
-- Windows 10/11
-- CMake 3.20+
-- Visual Studio 2022 with MSVC (x64 toolchain)
+- Windows 10/11 with Visual Studio 2022 and the MSVC x64 toolchain, or
+- 64-bit Linux with CMake 3.20+, Ninja, and a C++20 compiler
 
 ### Runtime requirements
-- Outbound HTTPS access to `raw.githubusercontent.com` on first launch after a Steam update (see [Steam version compatibility](#steam-version-compatibility)). Cached afterwards.
+- Windows: outbound HTTPS access to `raw.githubusercontent.com` on first launch after a Steam update (see [Steam version compatibility](#steam-version-compatibility)). Cached afterwards.
+- Linux: a 64-bit Linux Steam client. Use an absolute `LD_PRELOAD` path when launching Steam.
 
 ### Quick build
+Windows:
 ```powershell
 build.bat
 ```
 
+Linux:
+```bash
+cmake -S src -B build-linux -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build-linux --parallel 4
+```
+
 ### Output
-- Debug: `build/Debug/OpenSteamTool.dll`, `build/Debug/dwmapi.dll`, `build/Debug/xinput1_4.dll`
-- Release: `build/Release/OpenSteamTool.dll`, `build/Release/dwmapi.dll`, `build/Release/xinput1_4.dll`
+- Windows Debug: `build/Debug/OpenSteamTool.dll`, `build/Debug/dwmapi.dll`, `build/Debug/xinput1_4.dll`
+- Windows Release: `build/Release/OpenSteamTool.dll`, `build/Release/dwmapi.dll`, `build/Release/xinput1_4.dll`
+- Linux Release: `build-linux/HexorSteamTool.so`
 
 ## Disclaimer
 This project is provided for research and educational purposes only. You are responsible for complying with local laws, platform terms of service, and software licenses.

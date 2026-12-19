@@ -4,6 +4,7 @@
 #include "dllmain.h"
 #include "Utils/HookSupport/VehCommon.h"
 #include <algorithm>
+#include <atomic>
 #include <mutex>
 #include <string>
 #include <unordered_set>
@@ -19,7 +20,7 @@ namespace {
     void* g_pCUser = nullptr;
     PackageInfo* g_pInjectedPackageInfo = nullptr;
     bool  g_licenseInitialized = false;
-    bool  g_licenseRefreshPending = false;
+    std::atomic<bool> g_licenseRefreshPending = false;
 
     constexpr PackageId_t kInjectedPackageId = 0;
     constexpr uint64_t kInjectedPkgAccessToken = 10660652434190618804ull;
@@ -48,42 +49,21 @@ namespace {
         return true;
     }
 
-#ifndef _WIN32
     void QueuePendingLicenseRefresh() {
-        g_licenseRefreshPending = true;
+        g_licenseRefreshPending.store(true, std::memory_order_release);
     }
 
     void TryProcessPendingLicenseRefresh() {
-        if (!g_licenseRefreshPending)
+        if (!g_licenseRefreshPending.load(std::memory_order_acquire))
             return;
         if (MarkLicenseAsChangedAndProcessUpdates())
-            g_licenseRefreshPending = false;
+            g_licenseRefreshPending.store(false, std::memory_order_release);
     }
-#endif
 
     bool CUtlMemoryGrowWrap(CUtlVector<AppId_t>* pVec, int grow_size) {
         if (!oCUtlMemoryGrow) {
-#ifndef _WIN32
-            // HexorTeam Linux Port — grow CUtlVector<AppId_t> directly when CUtlMemoryGrow pattern is absent.
-            if (!pVec || grow_size <= 0) return false;
-            const int oldSize = pVec->m_Size;
-            const int needed = oldSize + grow_size;
-            if (needed > pVec->m_Memory.m_nAllocationCount) {
-                const int newCap = needed + 16;
-                auto* newBuf = static_cast<AppId_t*>(std::malloc(static_cast<size_t>(newCap) * sizeof(AppId_t)));
-                if (!newBuf) return false;
-                if (oldSize > 0 && pVec->m_Memory.m_pMemory) {
-                    std::memcpy(newBuf, pVec->m_Memory.m_pMemory, static_cast<size_t>(oldSize) * sizeof(AppId_t));
-                }
-                pVec->m_Memory.m_pMemory = newBuf;
-                pVec->m_Memory.m_nAllocationCount = newCap;
-            }
-            pVec->m_Size = needed;
-            return true;
-#else
-            LOG_PACKAGE_WARN("CUtlMemoryGrow: oCUtlMemoryGrow not ready, cannot grow");
+            LOG_PACKAGE_WARN("CUtlMemoryGrow: function not ready, cannot grow");
             return false;
-#endif
         }
         return oCUtlMemoryGrow(pVec, grow_size);
     }
@@ -107,6 +87,7 @@ namespace {
             }
             for (uint32 i = 0; i < numToAdd; i++)
                 pPkg->AppIdVec.m_Memory.m_pMemory[oldSize + i] = appIds[i];
+            pPkg->AppIdVec.m_Size = oldSize + numToAdd;
         }
 
         g_licenseInitialized = true;
@@ -160,7 +141,7 @@ namespace {
         return out;
     }
 
-    void DumpOwnedDepots() {
+    bool DumpOwnedDepots() {
         size_t totalDepots = 0, resolved = 0, unresolved = 0;
         std::vector<uint32_t> owned;
 
@@ -198,11 +179,11 @@ namespace {
         {
             std::lock_guard<std::mutex> lock(g_ownedDepotsMutex);
             g_ownedDepots      = std::move(owned);
-            g_ownedDepotsReady = true;
+            g_ownedDepotsReady = resolved != 0 || g_pendingLicenses.empty();
         }
 
         LOG_PACKAGE_INFO("OwnedDepots: done — {} package(s) resolved, {} unresolved, "
-                         "{} depot entr(ies), {} unique",
+                         "{} depot entr(ies), {} unique; unresolved packages omitted",
                          resolved, unresolved, totalDepots, g_ownedDepots.size());
 
         // The per-package lines above are capped by JoinIds, so for a package
@@ -225,6 +206,7 @@ namespace {
                 LOG_PACKAGE_DEBUG("OwnedDepots[{}-{}]: {}", i, end - 1, chunk);
             }
         }
+        return true;
     }
 
 
@@ -236,21 +218,10 @@ namespace {
 
         bool result = oCheckAppOwnership(pObj, appId, pOwn);
         TryProcessPendingLicenseRefresh();
-        if (pOwn && pOwn->ExistInPackageNums <= 1 && LuaConfig::HasDepot(appId, false)) {
-            g_pCUser = pObj;
-            pOwn->PackageId = kInjectedPackageId;
-            pOwn->ReleaseState = EAppReleaseState::Released;
-            pOwn->bOwnsLicense = true;
-            pOwn->bFreeLicense = false;
-            TryProcessPendingLicenseRefresh();
-            if (!g_pInjectedPackageInfo) TryInitFakeLicenseOnce();
-            result = true;
-            LOG_PACKAGE_DEBUG("CheckAppOwnership Linux: app {} visible before injected package init", appId);
-        }
         TryInitFakeLicenseOnce();
         Hooks_Package::TryDumpOwnedDepots();
 
-        if (LuaConfig::HasDepot(appId,false)) {
+        if (LuaConfig::HasDepot(appId,false) && pOwn) {
             if (result && pOwn->ExistInPackageNums > 1) {
                 // Actually owned — record so HasDepot excludes it going forward
                 LuaConfig::MarkOwned(appId);
@@ -346,6 +317,7 @@ namespace Hooks_Package {
                     addedIds.insert(additions[i]);
                     LOG_PACKAGE_DEBUG("NotifyLicenseChanged: inserted AppId {} at [{}]", additions[i], oldSize + i);
                 }
+                pPkg->AppIdVec.m_Size = oldSize + static_cast<uint32>(additions.size());
             }else {
                 LOG_PACKAGE_WARN("NotifyLicenseChanged: failed to grow AppId vector for additions");
             }
@@ -362,7 +334,7 @@ namespace Hooks_Package {
             return;
         }
 #else
-        (void)MarkLicenseAsChangedAndProcessUpdates();
+        QueuePendingLicenseRefresh();
 #endif
         LOG_PACKAGE_INFO("NotifyLicenseChanged: {} added, {} removed", addedIds.size(), removedCount);
 

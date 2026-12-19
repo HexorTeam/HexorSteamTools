@@ -15,6 +15,8 @@ namespace ManifestClient {
     using Parser = bool (*)(std::string_view body, uint64_t* out);
 
     static bool ParsePlainUint(std::string_view body, uint64_t* out) {
+        while (!body.empty() && (body.back() == ' ' || body.back() == '\t' || body.back() == '\r' || body.back() == '\n'))
+            body.remove_suffix(1);
         uint64_t code = 0;
         auto [end, ec] = std::from_chars(body.data(), body.data() + body.size(), code);
         if (ec != std::errc{} || end != body.data() + body.size()) return false;

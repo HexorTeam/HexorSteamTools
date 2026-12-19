@@ -11,7 +11,7 @@ namespace Config {
 namespace {
 
     struct Snapshot {
-        std::string manifestProvider = "wudrm";
+        std::string manifestProvider = "opensteamtool";
         ManifestTimeouts manifestTimeouts;
         LogLevel logLevel = LogLevel::Debug;
         std::string logDir;
@@ -39,6 +39,15 @@ namespace {
         case LogLevel::Error: return "error";
         }
         return "???";
+    }
+
+    std::string ResolveConfigPathImpl(const std::string& steamRoot) {
+        const std::filesystem::path root(steamRoot);
+        const auto primary = root / "hexorsteamtool.toml";
+        if (std::filesystem::exists(primary))
+            return primary.string();
+        const auto legacy = root / "opensteamtool.toml";
+        return std::filesystem::exists(legacy) ? legacy.string() : primary.string();
     }
 
     Snapshot MakeDefaultSnapshot(const std::string& configPath) {
@@ -69,7 +78,7 @@ namespace {
     void ApplyManifestProvider(const std::string& provider) {
         if (!ManifestClient::SetProvider(provider)) {
             LOG_WARN("Unknown manifest.url \"{}\", keeping default", provider);
-            ManifestClient::SetProvider("wudrm");
+            ManifestClient::SetProvider("opensteamtool");
         }
     }
 
@@ -84,6 +93,10 @@ namespace {
     }
 
 } // namespace
+
+std::string ResolveConfigPath(const std::string& steamRoot) {
+    return ResolveConfigPathImpl(steamRoot);
+}
 
     LoadResult Load(const std::string& configPath) {
         Snapshot snapshot = MakeDefaultSnapshot(configPath);

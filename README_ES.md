@@ -1,7 +1,7 @@
 <div align="center">
   <img src="docs/bst.png" width="100%" alt="Logo de BetterSteamTools">
 
-  <h1>BetterSteamTools - a fork of OpenSteamTools!</h1>
+  <h1>HexorSteamTools - a fork of BetterSteamTools! (OpenSteamTools fork)</h1>
 
   <p>
     <strong>Herramienta de código abierto para desbloquear Steam</strong>
@@ -10,7 +10,7 @@
   <p>
     <img src="https://img.shields.io/badge/C%2B%2B-20%2B-2ea44f?logo=cplusplus&logoColor=white" alt="C++ 20+">
     <img src="https://img.shields.io/badge/CMake-3.20%2B-2ea44f?logo=cmake&logoColor=white" alt="CMake 3.20+">
-    <img src="https://img.shields.io/badge/Windows-only-d73a49?logo=windows&logoColor=white" alt="Solo Windows">
+    <img src="https://img.shields.io/badge/Windows%20%7C%20Linux-compatible-2ea44f?logo=linux&logoColor=white" alt="Compatible con Windows y Linux">
     <a href="https://deepwiki.com/OpenSteam001/OpenSteamTool">
       <img src="https://deepwiki.com/badge.svg" alt="Ask DeepWiki">
     </a>
@@ -93,6 +93,38 @@ La herramienta `extract_tickets` vuelca las cadenas hexadecimales de `AppTicket`
 ### Online Fix(Reparacion para habilitar el Online)
 - Añade `-onlinefix` a los parámetros de lanzamiento de Steam para habilitar el juego en línea basado en el AppId 480 en juegos que utilizan emparejamiento (matchmaking) por salas (lobbies). La limitación actual es que solo se puede ejecutar uno de estos juegos a la vez. Para revertirlo, simplemente elimina -onlinefix de los parámetros de lanzamiento; el juego en línea volverá a la normalidad en el próximo inicio.
 
+## Soporte para Linux
+
+El soporte para Linux es experimental. La compilación de Linux genera `HexorSteamTool.so`, que se carga en Steam mediante `LD_PRELOAD`.
+
+Requisitos:
+- Linux de 64 bits
+- Cliente de Steam de Linux de 64 bits
+- CMake 3.20 o posterior
+- Ninja
+- Compilador compatible con C++20
+
+Compilación:
+```bash
+cmake -S src -B build-linux -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build-linux --parallel 4
+```
+
+Salida: `build-linux/HexorSteamTool.so`
+
+Inicia Steam con la ruta absoluta de la biblioteca:
+```bash
+LD_PRELOAD="/ruta/absoluta/HexorSteamTool.so" steam
+```
+
+Mantén `hexorsteamtool.toml` en la raíz de Steam. `opensteamtool.toml` sigue siendo compatible como alternativa.
+
+Limitaciones en Linux:
+- `extract_tickets.exe` solo funciona en Windows.
+- El backend Linux del almacén de credenciales para `AppTicket`/`ETicket` de Denuvo aún no está implementado.
+- La inyección de DLL en procesos de juegos solo funciona en Windows.
+- Las actualizaciones de Steam pueden requerir patrones de hooks Linux actualizados.
+
 ## Futuro
 - Soporte para la sincronización con Steam Cloud (este es un proyecto enorme).
 
@@ -124,7 +156,7 @@ setStat(1361510, "76561197960287930") -- utiliza los datos de logros del SteamID
 Los nombres de todas las funciones **no distinguen entre mayúsculas y minúsculas**. `setAppTicket`, `setappticket`, `SetAppticket`, `SETAPPTICKET`, etc., son todas equivalentes. Lo mismo se aplica a cada función registrada (`addAppId`, `AddToken`, `SETManifestid`, etc.).
 
 ### Configuración (opcional)
-Cambia el nombre de `opensteamtool.example.toml` a `opensteamtool.toml` y colócalo en el directorio raíz de Steam (junto a `steam.exe`).
+Renombra `opensteamtool.example.toml` a `hexorsteamtool.toml` y colócalo en el directorio raíz de Steam (junto a `steam.exe`). `opensteamtool.toml` sigue siendo compatible como alternativa.
 Si no se encuentra ningún archivo de configuración, se utilizarán los valores predeterminados integrados; no se creará ninguno de forma automática.
 El archivo se supervisa mientras Steam está en ejecución; los cambios válidos se recargan en caliente sin reiniciar Steam.
 
@@ -239,27 +271,34 @@ Las compilaciones de depuración (Debug) escriben archivos de registro independi
 | `pipe.log`          | `LOG_PIPE_*` | Handshakes de pipe, inspección de procesos, autorización de Denuvo, inyección de bibliotecas |
 | `platform.log`      | `LOG_PLATFORM_*` | Diagnósticos de utilidades de plataforma, incluidas operaciones sobre procesos remotos |
 
-El nivel de registro se controla mediante `[log] level` en `opensteamtool.toml`.
+El nivel de registro se controla mediante `[log] level` en `hexorsteamtool.toml` (o en el archivo antiguo `opensteamtool.toml`).
 
 ## Compilación
 
 ### Requisitos
-- Windows 10/11
-- CMake 3.20+
-- Visual Studio 2022 with MSVC (x64 toolchain)
+- Windows 10/11 con Visual Studio 2022 y el conjunto de herramientas MSVC x64, o
+- Linux de 64 bits con CMake 3.20 o posterior, Ninja y un compilador C++20
 
 ### Requisitos de ejecución
-- Acceso HTTPS saliente a `raw.githubusercontent.com` en el primer inicio tras una actualización de Steam (ver [Compatibilidad con versiones de Steam](#steam-version-compatibility)). Posteriormente se almacena en caché.
+- Windows: acceso HTTPS saliente a `raw.githubusercontent.com` en el primer inicio tras una actualización de Steam (ver [Compatibilidad con versiones de Steam](#compatibilidad-con-versiones-de-steam)). Después se almacena en caché.
+- Linux: cliente de Steam de Linux de 64 bits. Usa una ruta absoluta en `LD_PRELOAD` al iniciar Steam.
 
 ### Compilación rápida
+Windows:
 ```powershell
 build.bat
 ```
 
-### Archivos de salida
-- Debug: `build/Debug/OpenSteamTool.dll`, `build/Debug/dwmapi.dll`, `build/Debug/xinput1_4.dll`
+Linux:
+```bash
+cmake -S src -B build-linux -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build-linux --parallel 4
+```
 
-- Release: `build/Release/OpenSteamTool.dll`, `build/Release/dwmapi.dll`, `build/Release/xinput1_4.dll`
+### Archivos de salida
+- Windows Debug: `build/Debug/OpenSteamTool.dll`, `build/Debug/dwmapi.dll`, `build/Debug/xinput1_4.dll`
+- Windows Release: `build/Release/OpenSteamTool.dll`, `build/Release/dwmapi.dll`, `build/Release/xinput1_4.dll`
+- Linux Release: `build-linux/HexorSteamTool.so`
 
 ## Descargo de responsabilidad
 Este proyecto se proporciona únicamente con fines de investigación y educativos. Eres responsable de cumplir con las leyes locales, los términos de servicio de la plataforma y las licencias de software correspondientes.

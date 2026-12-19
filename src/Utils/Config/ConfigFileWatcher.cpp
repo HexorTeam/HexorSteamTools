@@ -8,6 +8,7 @@
 #include "OSTPlatform/include/DirectoryWatch.h"
 
 #include <atomic>
+#include <chrono>
 #include <cctype>
 #include <charconv>
 #include <filesystem>
@@ -108,6 +109,11 @@ void ProcessProbeFile() {
 }
 
 void ReloadConfig() {
+    const std::string resolvedPath = Config::ResolveConfigPath(std::filesystem::path(g_configPath).parent_path().string());
+    if (resolvedPath != g_configPath) {
+        g_configPath = resolvedPath;
+        LOG_INFO("Config path switched to: {}", g_configPath);
+    }
     LOG_INFO("Reloading config: {}", g_configPath);
 
     const Config::LoadResult result = Config::Load(g_configPath);
@@ -126,7 +132,6 @@ void ReloadConfig() {
 void WatcherThread() {
     const std::filesystem::path configPath(g_configPath);
     const std::filesystem::path dirPath = configPath.parent_path();
-    const std::string targetFileName = configPath.filename().string();
 
     OSTPlatform::DirectoryWatch::Watch watch;
     if (!watch.Open(dirPath.string(), 4096)) {
@@ -148,8 +153,11 @@ void WatcherThread() {
 
     auto drainEvent = [&]() {
         const auto changes = watch.Drain();
+        const std::string activeFileName = std::filesystem::path(g_configPath).filename().string();
+        const bool primaryCreated = ContainsConfigChange(changes, "hexorsteamtool.toml");
         Touched touched;
-        touched.config = ContainsConfigChange(changes, targetFileName);
+        touched.config = ContainsConfigChange(changes, activeFileName) ||
+                         (activeFileName != "hexorsteamtool.toml" && primaryCreated);
         touched.probe  = ContainsConfigChange(changes, kProbeFileName);
         watch.IssueRead();
         return touched;

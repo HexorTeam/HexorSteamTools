@@ -1,5 +1,6 @@
-# opensteamtool.toml — OpenSteamTool configuration
-# Place at: <Steam>/opensteamtool.toml
+# hexorsteamtool.toml — HexorSteamTools configuration
+# Place at: <Steam>/hexorsteamtool.toml
+# Legacy fallback: <Steam>/opensteamtool.toml
 # This file is loaded at startup and hot-reloaded after changes.
 
 [log]

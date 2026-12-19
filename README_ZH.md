@@ -1,7 +1,7 @@
 <div align="center">
   <img src="docs/bst.png" width="100%" alt="BetterSteamTools logo">
 
-  <h1>BetterSteamTools - a fork of OpenSteamTools!</h1>
+  <h1>HexorSteamTools - a fork of BetterSteamTools! (OpenSteamTools fork)</h1>
 
   <p>
     <strong>开源 Steam 解锁工具</strong>
@@ -10,7 +10,7 @@
   <p>
     <img src="https://img.shields.io/badge/C%2B%2B-20%2B-2ea44f?logo=cplusplus&logoColor=white" alt="C++ 20+">
     <img src="https://img.shields.io/badge/CMake-3.20%2B-2ea44f?logo=cmake&logoColor=white" alt="CMake 3.20+">
-    <img src="https://img.shields.io/badge/Windows-only-d73a49?logo=windows&logoColor=white" alt="仅 Windows">
+    <img src="https://img.shields.io/badge/Windows%20%7C%20Linux-compatible-2ea44f?logo=linux&logoColor=white" alt="兼容 Windows 和 Linux">
     <a href="https://deepwiki.com/OpenSteam001/OpenSteamTool">
       <img src="https://deepwiki.com/badge.svg" alt="Ask DeepWiki">
     </a>
@@ -98,6 +98,38 @@
 ### 在线修复
 - 在 Steam 启动参数中添加 `-onlinefix` 以在需要使用大厅匹配的游戏里启用基于 480 的在线游戏。当前限制是同一时间只能运行一个这样的游戏。要撤销，只需从启动参数中移除 `-onlinefix` — 下次启动时在线游戏恢复正常
 
+## Linux 支持
+
+Linux 支持仍处于实验阶段。Linux 构建会生成 `HexorSteamTool.so`，通过 `LD_PRELOAD` 加载到 Steam。
+
+要求：
+- 64 位 Linux
+- 64 位 Linux Steam 客户端
+- CMake 3.20+
+- Ninja
+- 支持 C++20 的编译器
+
+构建：
+```bash
+cmake -S src -B build-linux -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build-linux --parallel 4
+```
+
+输出：`build-linux/HexorSteamTool.so`
+
+使用绝对路径启动 Steam：
+```bash
+LD_PRELOAD="/absolute/path/HexorSteamTool.so" steam
+```
+
+将 `hexorsteamtool.toml` 放在 Steam 根目录。旧文件名 `opensteamtool.toml` 仍可作为回退使用。Lua 配置使用与 Windows 相同的 `<Steam>/config/stplug-in` 目录。
+
+Linux 限制：
+- `extract_tickets.exe` 仅支持 Windows。
+- Denuvo `AppTicket`/`ETicket` 的 Linux 凭据存储后端尚未实现。
+- 游戏进程 DLL 注入仅支持 Windows。
+- Steam 更新后可能需要更新 Linux hook pattern。
+
 ## 未来计划
 - Steam 云同步支持。（这是个超级大工程）
 
@@ -131,7 +163,7 @@ setStat(1361510, "76561197960287930") -- 使用指定 SteamID 的成就数据用
 
 ### 配置（可选）
 
-将 `opensteamtool.example.toml` 重命名为 `opensteamtool.toml` 并放在 Steam 根目录（与 `steam.exe` 同级）。
+将 `opensteamtool.example.toml` 重命名为 `hexorsteamtool.toml` 并放在 Steam 根目录（与 `steam.exe` 同级）。旧文件名 `opensteamtool.toml` 仍可作为回退使用。
 若找不到配置文件，则使用内置默认值——不会自动创建。
 文件在 Steam 运行时被监视；有效更改会热重载，无需重启 Steam。
 
@@ -246,26 +278,34 @@ url_template = "https://your.server/{channel}/{component}/{sha256}.toml"
 | `pipe.log` | `LOG_PIPE_*` | 管道握手、进程检查、Denuvo 授权、库注入 |
 | `platform.log` | `LOG_PLATFORM_*` | 平台助手诊断，包括远程进程操作 |
 
-日志级别由 `opensteamtool.toml` 中的 `[log] level` 控制
+日志级别由 `hexorsteamtool.toml` 中的 `[log] level` 控制；旧的 `opensteamtool.toml` 也支持。
 
 ## 构建
 
 ### 要求
-- Windows 10/11
-- CMake 3.20+
-- 带有 MSVC（x64 工具链）的 Visual Studio 2022
+- Windows 10/11、Visual Studio 2022 和 MSVC x64 工具链，或
+- 64 位 Linux、CMake 3.20+、Ninja 和支持 C++20 的编译器
 
 ### 运行时要求
-- Steam 更新后首次启动需要访问 `raw.githubusercontent.com` 的出站 HTTPS（参见 [Steam 版本兼容性](#steam-版本兼容性)）。之后会缓存
+- Windows：Steam 更新后首次启动需要访问 `raw.githubusercontent.com` 的出站 HTTPS（参见 [Steam 版本兼容性](#steam-版本兼容性)）。之后会缓存
+- Linux：64 位 Linux Steam 客户端。启动 Steam 时使用绝对的 `LD_PRELOAD` 路径
 
 ### 快速构建
+Windows：
 ```powershell
 build.bat
 ```
 
+Linux：
+```bash
+cmake -S src -B build-linux -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build-linux --parallel 4
+```
+
 ### 输出
-- Debug：`build/Debug/OpenSteamTool.dll`、`build/Debug/dwmapi.dll`、`build/Debug/xinput1_4.dll`
-- Release：`build/Release/OpenSteamTool.dll`、`build/Release/dwmapi.dll`、`build/Release/xinput1_4.dll`
+- Windows Debug：`build/Debug/OpenSteamTool.dll`、`build/Debug/dwmapi.dll`、`build/Debug/xinput1_4.dll`
+- Windows Release：`build/Release/OpenSteamTool.dll`、`build/Release/dwmapi.dll`、`build/Release/xinput1_4.dll`
+- Linux Release：`build-linux/HexorSteamTool.so`
 
 ## 免责声明
 本项目仅供研究和教育目的使用。你负责遵守当地法律、平台服务条款和软件许可证。

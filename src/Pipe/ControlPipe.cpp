@@ -54,7 +54,7 @@ namespace {
                    "}";
         }
         if (cmd == "reload_config") {
-            const std::string cfgPath = std::string(SteamInstallPath) + "\\opensteamtool.toml";
+            const std::string cfgPath = Config::ResolveConfigPath(SteamInstallPath);
             const auto res = Config::Load(cfgPath);
             return std::string(R"({"ok":true,"action":"reload_config","applied":)") +
                    (res.applied ? "true" : "false") + "}";

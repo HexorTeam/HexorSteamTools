@@ -1,4 +1,7 @@
 // HexorTeam Linux Port — Original Linux implementation by HexorTeam.
+// Source: https://github.com/HexorTeam/HexorSteamTools
+// Ported by: Exphert
+
 #include "include/DirectoryWatch.h"
 
 #include <cerrno>

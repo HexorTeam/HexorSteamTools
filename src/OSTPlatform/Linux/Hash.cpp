@@ -1,4 +1,7 @@
 // HexorTeam Linux Port — Original pure-C++ SHA-256 implementation by HexorTeam (zero OpenSSL dependency for SteamRT).
+// Source: https://github.com/HexorTeam/HexorSteamTools
+// Ported by: Exphert
+
 #include "include/Hash.h"
 
 #include <array>

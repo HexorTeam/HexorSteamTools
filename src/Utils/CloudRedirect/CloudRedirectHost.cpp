@@ -63,8 +63,13 @@ namespace {
 
     std::filesystem::path ResolveLibraryPath(const std::string& steamRoot,
                                              const std::string& configured) {
-        if (configured.empty())
-            return std::filesystem::path(steamRoot) / "cloud_redirect.dll";
+        if (configured.empty()) {
+#ifdef _WIN32
+            return std::filesystem::path(steamRoot) / "HexorCloudRedirect.dll";
+#else
+            return std::filesystem::path(steamRoot) / "HexorCloudRedirect.so";
+#endif
+        }
 
         std::filesystem::path lib(configured);
         if (lib.is_absolute())
@@ -77,7 +82,7 @@ namespace {
                        const char* name, T& out) {
         out = reinterpret_cast<T>(OSTPlatform::DynamicLibrary::GetSymbol(module, name));
         if (!out) {
-            LOG_WARN("CloudRedirect: export {} not found in cloud_redirect.dll", name);
+            LOG_WARN("CloudRedirect: export {} not found", name);
             return false;
         }
         return true;
@@ -101,7 +106,7 @@ void Initialize(const char* steamInstallPath) {
 
     const std::filesystem::path libPath = ResolveLibraryPath(steamInstallPath, cloud.library);
     if (!std::filesystem::exists(libPath)) {
-        LOG_WARN("CloudRedirect: cloud_redirect.dll not found at {}", libPath.string());
+        LOG_WARN("CloudRedirect: library not found at {}", libPath.string());
         return;
     }
 
@@ -119,7 +124,7 @@ void Initialize(const char* steamInstallPath) {
     ok &= ResolveSymbol(g_module, "CR_IsApp",          g_isApp);
     ok &= ResolveSymbol(g_module, "CR_Shutdown",       g_shutdownFn);
     if (!ok) {
-        LOG_WARN("CloudRedirect: cloud_redirect.dll is missing required exports, disabling");
+        LOG_WARN("CloudRedirect: library is missing required exports, disabling");
         g_module = nullptr;
         return;
     }
@@ -160,13 +165,16 @@ void Initialize(const char* steamInstallPath) {
               static_cast<uint32_t>(appIds.size()));
     LOG_INFO("CloudRedirect: registered {} redirected app(s)", appIds.size());
 
-    // Vtable hooks let CR handle Cloud RPCs synchronously (slot4 semantics).
+#ifdef _WIN32
+    // Windows host uses CloudRedirect's own vtable path. Linux uses the
+    // HexorSteamTools packet hook and must not patch the transport a second time.
     if (g_installVtableHooks) {
         if (g_installVtableHooks())
             LOG_INFO("CloudRedirect: vtable hooks installed");
         else
             LOG_WARN("CloudRedirect: vtable hook install failed, using packet-layer path");
     }
+#endif
 }
 
 void SyncAppSet() {

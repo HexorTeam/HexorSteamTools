@@ -104,7 +104,7 @@ static uint32_t InitThread(OSTPlatform::DynamicLibrary::ModuleHandle selfModule)
     PatternLoader::ReportMissingFunctions();
 
     // Optional Steam Cloud save redirection (CloudRedirect). No-op unless
-    // [cloud].enabled is set and cloud_redirect.dll is present.
+    // [cloud].enabled is set and HexorCloudRedirect.dll is present.
     CloudRedirectHost::Initialize(SteamInstallPath);
 
     // Local named-pipe control server for hexor-cli (\\.\pipe\HexorSteamToolsCtrl).

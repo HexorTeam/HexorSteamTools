@@ -5,7 +5,7 @@
 #include "OSTPlatform/include/Thread.h"
 #include "Utils/Config/Config.h"
 #include "Utils/Config/ConfigFileWatcher.h"
-#include "Utils/Config/LuaFileWatcher.h"
+#include "Utils/CloudRedirect/CloudRedirectHost.h"
 #include "Utils/SteamMetadata/IPCLoader.h"
 #include "Utils/SteamMetadata/ManifestDonor.h"
 #include "Utils/SteamMetadata/PatternLoader.h"
@@ -190,6 +190,8 @@ uint32_t InitThread() {
     }
     SteamClient::CoreHook();
 
+    CloudRedirectHost::Initialize(SteamInstallPath);
+
     ManifestDonor::Start();
     LOG_INFO("HexorSteamTool Linux hooks initialized");
     return 0;
@@ -211,6 +213,7 @@ __attribute__((destructor)) void OnHexorSteamToolUnload() {
         return;
     }
     ManifestDonor::Stop();
+    CloudRedirectHost::Shutdown();
     ConfigFileWatcher::Stop();
     LuaFileWatcher::Stop();
     SteamClient::CoreUnhook();

@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-// Hosts CloudRedirect's prebuilt cloud_redirect.dll inside the Steam process and
+// Hosts CloudRedirect's prebuilt HexorCloudRedirect.dll inside the Steam process and
 // drives its third-party client API (see CloudRedirect/src/common/cr_api.h):
 //   - loads the DLL and resolves the CR_* exports,
 //   - calls CR_InitCloudSave in cloud-save-only mode,
@@ -17,8 +17,6 @@ namespace CloudRedirectHost {
     // Steam hooks are installed. steamInstallPath is the Steam root directory.
     void Initialize(const char* steamInstallPath);
 
-    // Re-push the current unlocked-app set to CloudRedirect. Called after a Lua
-    // hot-reload so the redirected set tracks addappid() changes.
     void SyncAppSet();
 
     // True once the DLL is loaded and CR_InitCloudSave succeeded.

@@ -86,6 +86,7 @@ void ActivateFromAudit() {
     }
     if (OSTPlatform::DynamicLibrary::GetMainExecutablePath().filename() == "steamwebhelper") {
         RemoveAuditFromChildEnvironment();
+        return;
     }
     static std::atomic<bool> started{false};
     if (!started.exchange(true)) {

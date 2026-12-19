@@ -127,3 +127,35 @@ jobs:
           files: |
             OpenSteamTool-${{ github.event.inputs.version }}-Release.zip
             OpenSteamTool-${{ github.event.inputs.version }}-Debug.zip
+
+  build-linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure Linux
+        run: cmake -S src -B build-linux -G Ninja -DCMAKE_BUILD_TYPE=Release -DOPENSTEAMTOOL_VERSION="${{ github.event.inputs.version }}"
+
+      - name: Build Linux Release
+        run: cmake --build build-linux --parallel 4
+
+      - name: Verify Linux artifact
+        run: |
+          test -s build-linux/HexorSteamTool.so
+          file build-linux/HexorSteamTool.so
+          sha256sum build-linux/HexorSteamTool.so
+
+      - name: Upload Linux artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HexorSteamTool-Linux-x64
+          path: build-linux/HexorSteamTool.so
+
+      - name: Package Linux Release
+        run: tar -czf HexorSteamTool-${{ github.event.inputs.version }}-Linux-x64.tar.gz -C build-linux HexorSteamTool.so
+
+      - name: Upload Linux to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.version }}
+          files: HexorSteamTool-${{ github.event.inputs.version }}-Linux-x64.tar.gz

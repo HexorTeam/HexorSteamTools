@@ -90,8 +90,13 @@ add_custom_command(
     VERBATIM
 )
 
+# Linux host artifact: same hook library built as a preload/audit shared object.
+if(NOT WIN32)
+    message(STATUS "OpenSteamTool: Linux targets enabled")
+endif()
+
 # ---------------------------------------------------------------------------
-# OSTPlatform — internal static library that owns the OS-specific backends.
+# OSTPlatform -- internal static library that owns the OS-specific backends.
 # Its build is defined in its own module CMakeLists so this top-level file stays
 # focused on host-level products (the DLLs) and code generation.
 # ---------------------------------------------------------------------------

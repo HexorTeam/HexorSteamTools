@@ -9,6 +9,8 @@
 #include <string>
 #include <unordered_set>
 #include <vector>
+#include <cstdlib>
+#include <cstring>
 
 namespace {
     RESOLVE_FUNC(CUtlMemoryGrow,               void*, CUtlVector<AppId_t>*, int);
@@ -16,7 +18,7 @@ namespace {
     RESOLVE_FUNC(ProcessPendingLicenseUpdates, bool,  void*);
 
     CAPTURE_THIS_FUNC(GetPackageInfo, PackageInfo*,g_pCPackageInfo,void* pThis, uint32 packageId, uint64 accessToken);
-    
+
     void* g_pCUser = nullptr;
     PackageInfo* g_pInjectedPackageInfo = nullptr;
     bool  g_licenseInitialized = false;
@@ -49,9 +51,13 @@ namespace {
         return true;
     }
 
+#ifndef _WIN32
+    // HexorTeam Linux Port — queued refresh is only needed off-Windows; on Windows
+    // NotifyLicenseChanged calls MarkLicenseAsChangedAndProcessUpdates directly.
     void QueuePendingLicenseRefresh() {
         g_licenseRefreshPending.store(true, std::memory_order_release);
     }
+#endif
 
     void TryProcessPendingLicenseRefresh() {
         if (!g_licenseRefreshPending.load(std::memory_order_acquire))
@@ -61,11 +67,30 @@ namespace {
     }
 
     bool CUtlMemoryGrowWrap(CUtlVector<AppId_t>* pVec, int grow_size) {
-        if (!oCUtlMemoryGrow) {
-            LOG_PACKAGE_WARN("CUtlMemoryGrow: function not ready, cannot grow");
-            return false;
+        if (oCUtlMemoryGrow) {
+            return oCUtlMemoryGrow(pVec, grow_size);
         }
-        return oCUtlMemoryGrow(pVec, grow_size);
+#ifndef _WIN32
+        // HexorTeam Linux Port — grow CUtlVector<AppId_t> directly when CUtlMemoryGrow pattern is absent.
+        if (!pVec || grow_size <= 0) return false;
+        const int oldSize = pVec->m_Size;
+        const int needed = oldSize + grow_size;
+        if (needed > pVec->m_Memory.m_nAllocationCount) {
+            const int newCap = needed + 16;
+            auto* newBuf = static_cast<AppId_t*>(std::malloc(static_cast<size_t>(newCap) * sizeof(AppId_t)));
+            if (!newBuf) return false;
+            if (oldSize > 0 && pVec->m_Memory.m_pMemory) {
+                std::memcpy(newBuf, pVec->m_Memory.m_pMemory, static_cast<size_t>(oldSize) * sizeof(AppId_t));
+            }
+            pVec->m_Memory.m_pMemory = newBuf;
+            pVec->m_Memory.m_nAllocationCount = newCap;
+        }
+        pVec->m_Size = needed;
+        return true;
+#else
+        LOG_PACKAGE_WARN("CUtlMemoryGrow: oCUtlMemoryGrow not ready, cannot grow");
+        return false;
+#endif
     }
 
     bool InitFakeLicenseOnce(PackageInfo* pPkg) {
@@ -75,7 +100,7 @@ namespace {
             return false;
         }
 
-        // Inject all depots from config into the fake license. 
+        // Inject all depots from config into the fake license.
         std::vector<AppId_t> appIds = LuaConfig::GetAllDepotIds();
         if (!appIds.empty()) {
             uint32 oldSize = pPkg->AppIdVec.m_Size;
@@ -218,6 +243,17 @@ namespace {
 
         bool result = oCheckAppOwnership(pObj, appId, pOwn);
         TryProcessPendingLicenseRefresh();
+        if (pOwn && pOwn->ExistInPackageNums <= 1 && LuaConfig::HasDepot(appId, false)) {
+            g_pCUser = pObj;
+            pOwn->PackageId = kInjectedPackageId;
+            pOwn->ReleaseState = EAppReleaseState::Released;
+            pOwn->bOwnsLicense = true;
+            pOwn->bFreeLicense = false;
+            TryProcessPendingLicenseRefresh();
+            if (!g_pInjectedPackageInfo) TryInitFakeLicenseOnce();
+            result = true;
+            LOG_PACKAGE_DEBUG("CheckAppOwnership Linux: app {} visible before injected package init", appId);
+        }
         TryInitFakeLicenseOnce();
         Hooks_Package::TryDumpOwnedDepots();
 

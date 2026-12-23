@@ -1,3 +1,3 @@
-version = "v1.1.3-hexor"
-path    = "opensteamtool/v1.1.3-hexor/OpenSteamTool.dll"
-sha256  = "cdfa0825780f6a80a476683e5a36695b44139d6cb67edc2a32a010630706e929"
+version = "v2.0.0-hexor"
+path    = "opensteamtool/v2.0.0-hexor/HexorSteamTool.dll"
+sha256  = "106646d9fa7615cbf3c40e96489ce06972060aca6d38dba2337259b43f45b53a"

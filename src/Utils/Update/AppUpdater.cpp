@@ -181,11 +181,177 @@ void RestartSteam()
 
 } // namespace AppUpdater
 #else
-// HexorTeam Linux Port — Windows DLL self-updater disabled on Linux.
+// Linux parity: same pointer + raw-binary flow, POSIX staging. A mapped .so can be
+// renamed and replaced (the running image keeps its inode), so stage the new bytes
+// beside the live file and swap them into place.
+#include <cctype>
+#include <filesystem>
+#include <fstream>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <unistd.h>
+
 namespace AppUpdater {
-    CheckResult Check() { return {}; }
-    bool DownloadAndStage(const CheckResult&, const std::string&) { return false; }
-    void CleanupStagedBackup(const std::string&) {}
-    void RestartSteam() {}
+
+namespace {
+    constexpr size_t kMinSoBytes = 200 * 1024;
+    constexpr size_t kMaxSoBytes = 8 * 1024 * 1024;
+    constexpr const char* kPointerPath = "opensteamtool/latest.toml";
+
+    bool EqualsIgnoreCase(std::string_view a, std::string_view b)
+    {
+        if (a.size() != b.size()) return false;
+        for (size_t i = 0; i < a.size(); ++i) {
+            if (std::tolower(static_cast<unsigned char>(a[i])) !=
+                std::tolower(static_cast<unsigned char>(b[i])))
+                return false;
+        }
+        return true;
+    }
+} // namespace
+
+CheckResult Check()
+{
+    CheckResult r;
+    r.oldVersion = OPENSTEAMTOOL_VERSION;
+
+    std::optional<std::string> body = Mirror::Fetch(kPointerPath);
+    if (!body) {
+        LOG_WARN("AppUpdater: {} unavailable from all mirrors", kPointerPath);
+        return r;
+    }
+
+    toml::table tbl;
+    try {
+        tbl = toml::parse(*body);
+    } catch (const toml::parse_error& e) {
+        LOG_WARN("AppUpdater: latest.toml parse error: {}", e.description());
+        return r;
+    }
+
+    // Linux publishes its own raw binary + hash; fall back to the Windows fields.
+    const auto version = tbl["version"].value<std::string>();
+    auto pathStr = tbl["linux_path"].value<std::string>();
+    auto shaStr  = tbl["linux_sha256"].value<std::string>();
+    if (!pathStr) pathStr = tbl["path"].value<std::string>();
+    if (!shaStr)  shaStr  = tbl["sha256"].value<std::string>();
+    if (!version || !pathStr || !shaStr ||
+        version->empty() || pathStr->empty() || shaStr->empty()) {
+        LOG_WARN("AppUpdater: latest.toml missing version/path/sha256");
+        return r;
+    }
+
+    r.newVersion = *version;
+    r.dllRelPath = *pathStr;
+    r.sha256     = *shaStr;
+
+    if (r.newVersion == r.oldVersion) {
+        LOG_INFO("AppUpdater: up to date (version {})", r.oldVersion);
+        return r;
+    }
+
+    LOG_INFO("AppUpdater: update available {} -> {}", r.oldVersion, r.newVersion);
+    r.updateAvailable = true;
+    return r;
+}
+
+bool DownloadAndStage(const CheckResult& result, const std::string& selfDllPath)
+{
+    std::optional<std::string> download = Mirror::Fetch(result.dllRelPath);
+    if (!download) {
+        LOG_WARN("AppUpdater: .so download failed for {}", result.dllRelPath);
+        return false;
+    }
+    const std::string& body = *download;
+
+    if (body.size() < kMinSoBytes || body.size() > kMaxSoBytes) {
+        LOG_WARN("AppUpdater: rejected .so (suspicious size {} bytes)", body.size());
+        return false;
+    }
+    if (body.size() < 4 || body[0] != 0x7F || body[1] != 'E' || body[2] != 'L' || body[3] != 'F') {
+        LOG_WARN("AppUpdater: rejected .so (missing ELF header)");
+        return false;
+    }
+
+    const std::string actual = OSTPlatform::Hash::Sha256OfBuffer(body.data(), body.size());
+    if (actual.empty() || !EqualsIgnoreCase(actual, result.sha256)) {
+        LOG_WARN("AppUpdater: SHA-256 mismatch (expected {}, got {})", result.sha256, actual);
+        return false;
+    }
+
+    const std::string staging = selfDllPath + ".new";
+    {
+        std::ofstream ofs(staging, std::ios::binary | std::ios::trunc);
+        if (!ofs) {
+            LOG_WARN("AppUpdater: could not open {} for writing", staging);
+            return false;
+        }
+        ofs.write(body.data(), static_cast<std::streamsize>(body.size()));
+        ofs.flush();
+        if (!ofs) {
+            LOG_WARN("AppUpdater: write failed for {}", staging);
+            ofs.close();
+            std::error_code ec;
+            std::filesystem::remove(staging, ec);
+            return false;
+        }
+    }
+    ::chmod(staging.c_str(), 0755);
+
+    const std::string backup = selfDllPath + ".old";
+    std::error_code ec;
+    std::filesystem::remove(backup, ec);
+    // Rename the live image aside, then move the new one in. Renaming a mapped file
+    // is safe on Linux; the running process keeps the old inode.
+    if (std::filesystem::exists(selfDllPath, ec) &&
+        !std::filesystem::rename(selfDllPath, backup, ec)) {
+        LOG_WARN("AppUpdater: could not rename current .so to backup ({})", ec.message());
+        std::filesystem::remove(staging, ec);
+        return false;
+    }
+    if (!std::filesystem::rename(staging, selfDllPath, ec)) {
+        LOG_WARN("AppUpdater: could not move staged .so into place ({})", ec.message());
+        std::error_code rb;
+        std::filesystem::rename(backup, selfDllPath, rb);
+        std::filesystem::remove(staging, ec);
+        return false;
+    }
+
+    LOG_INFO("AppUpdater: staged {} ({} bytes); applies on next Steam start",
+             selfDllPath, body.size());
+    return true;
+}
+
+void CleanupStagedBackup(const std::string& selfDllPath)
+{
+    const std::string backup = selfDllPath + ".old";
+    std::error_code ec;
+    if (std::filesystem::exists(backup, ec) && std::filesystem::remove(backup, ec))
+        LOG_INFO("AppUpdater: removed stale backup {}", backup);
+}
+
+void RestartSteam()
+{
+    const std::filesystem::path steamExe = OSTPlatform::DynamicLibrary::GetMainExecutablePath();
+    if (steamExe.empty()) {
+        LOG_WARN("AppUpdater: steam executable path unknown; cannot auto-restart");
+        return;
+    }
+
+    // Detached helper: graceful shutdown, wait for the process to exit, relaunch.
+    const std::string command =
+        "'" + steamExe.string() + "' -shutdown; "
+        "for i in $(seq 1 30); do pgrep -x steam >/dev/null || break; sleep 1; done; "
+        "'" + steamExe.string() + "' >/dev/null 2>&1 &";
+
+    if (OSTPlatform::Process::LaunchDetachedHidden(command))
+        LOG_INFO("AppUpdater: restart helper launched");
+    else
+        LOG_WARN("AppUpdater: restart helper failed to launch; "
+                 "update applies on next manual Steam start");
+}
+
 } // namespace AppUpdater
 #endif

@@ -150,7 +150,12 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: HexorSteamTool-Linux-x64
-          path: build-linux/HexorSteamTool.so
+          path: |
+            build-linux/HexorSteamTool.so
+            build-linux/HexorSteamTool.so.sha256
+
+      - name: Write Linux hash
+        run: sha256sum build-linux/HexorSteamTool.so | cut -d' ' -f1 > build-linux/HexorSteamTool.so.sha256
 
       - name: Package Linux Release
         run: tar -czf HexorSteamTool-${{ github.event.inputs.version }}-Linux-x64.tar.gz -C build-linux HexorSteamTool.so
@@ -159,4 +164,38 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.inputs.version }}
-          files: HexorSteamTool-${{ github.event.inputs.version }}-Linux-x64.tar.gz
+          files: |
+            HexorSteamTool-${{ github.event.inputs.version }}-Linux-x64.tar.gz
+            build-linux/HexorSteamTool.so
+
+      # Same `updates` branch as Windows: publish the raw .so + hash so the in-Steam
+      # AppUpdater can fetch a binary (never the archive), then point latest.toml at it.
+      # Only the fields this run owns are rewritten; the Windows entries survive.
+      - name: Publish Linux update to updates branch
+        run: |
+          set -euo pipefail
+          ver="${{ github.event.inputs.version }}"
+          repo="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          hash="$(cat build-linux/HexorSteamTool.so.sha256)"
+
+          git clone --branch updates --single-branch "$repo" pub
+          dir="pub/opensteamtool/$ver"
+          mkdir -p "$dir"
+          cp build-linux/HexorSteamTool.so "$dir/HexorSteamTool.so"
+          printf '%s' "$hash" > "$dir/HexorSteamTool.so.sha256"
+
+          latest="pub/opensteamtool/latest.toml"
+          touch "$latest"
+          grep -v -E '^(version|linux_path|linux_sha256)[[:space:]]*=' "$latest" > "$latest.tmp" || true
+          {
+            echo "version      = \"$ver\""
+            echo "linux_path   = \"opensteamtool/$ver/HexorSteamTool.so\""
+            echo "linux_sha256 = \"$hash\""
+            cat "$latest.tmp"
+          } > "$latest"
+          rm -f "$latest.tmp"
+
+          cd pub
+          git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -m "opensteamtool $ver linux"
+          git push origin updates

@@ -10,6 +10,7 @@
 #include "Utils/SteamMetadata/ManifestDonor.h"
 #include "Utils/SteamMetadata/PatternLoader.h"
 #include "Utils/SteamMetadata/SteamDiagnostics.h"
+#include "Utils/Update/AppUpdater.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -163,10 +164,23 @@ uint32_t InitThread() {
 
     auto selfHandle = OSTPlatform::DynamicLibrary::GetLoaded("HexorSteamTool.so");
     Log::Init(selfHandle ? selfHandle : client_hModule);
+
     LOG_INFO("HexorSteamTool Linux init started (steamRoot={})", SteamInstallPath);
 
     Config::Load(ConfigPath);
     Log::InitModules();
+    // Self-update: drop a ".old" left by a previous staged update, then stage a new
+    // build (applies on the next Steam start).
+    if (const std::filesystem::path selfPath = FindLoadedModulePath("HexorSteamTool.so");
+        !selfPath.empty()) {
+        AppUpdater::CleanupStagedBackup(selfPath.string());
+        if (Config::GetUpdateEnabled()) {
+            const AppUpdater::CheckResult upd = AppUpdater::Check();
+            if (upd.updateAvailable && AppUpdater::DownloadAndStage(upd, selfPath.string()))
+                LOG_INFO("HexorSteamTool update staged; applies on next Steam start");
+        }
+    }
+
     Log::InstallPlatformLogSink();
     SteamDiagnostics::Initialize(SteamclientPath, SteamUIPath);
 

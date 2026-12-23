@@ -68,6 +68,11 @@ jobs:
                 echo "version = \"$newest\""
                 echo "path    = \"opensteamtool/$newest/OpenSteamTool.dll\""
                 echo "sha256  = \"$hash\""
+                # Linux pointer, only when that version actually shipped a .so.
+                if [ -f "opensteamtool/$newest/HexorSteamTool.so" ]; then
+                  echo "linux_path   = \"opensteamtool/$newest/HexorSteamTool.so\""
+                  echo "linux_sha256 = \"$(cat "opensteamtool/$newest/HexorSteamTool.so.sha256")\""
+                fi
               } > opensteamtool/latest.toml
               echo "Repointed latest.toml -> $newest"
             else

@@ -190,6 +190,7 @@ void RestartSteam()
 #include <optional>
 #include <string>
 #include <string_view>
+#include <sys/stat.h>
 #include <system_error>
 #include <unistd.h>
 
@@ -305,13 +306,16 @@ bool DownloadAndStage(const CheckResult& result, const std::string& selfDllPath)
     std::filesystem::remove(backup, ec);
     // Rename the live image aside, then move the new one in. Renaming a mapped file
     // is safe on Linux; the running process keeps the old inode.
-    if (std::filesystem::exists(selfDllPath, ec) &&
-        !std::filesystem::rename(selfDllPath, backup, ec)) {
+    if (std::filesystem::exists(selfDllPath, ec)) {
+        std::filesystem::rename(selfDllPath, backup, ec);
+    }
+    if (ec) {
         LOG_WARN("AppUpdater: could not rename current .so to backup ({})", ec.message());
         std::filesystem::remove(staging, ec);
         return false;
     }
-    if (!std::filesystem::rename(staging, selfDllPath, ec)) {
+    std::filesystem::rename(staging, selfDllPath, ec);
+    if (ec) {
         LOG_WARN("AppUpdater: could not move staged .so into place ({})", ec.message());
         std::error_code rb;
         std::filesystem::rename(backup, selfDllPath, rb);

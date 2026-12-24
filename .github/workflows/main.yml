@@ -157,16 +157,18 @@ jobs:
       - name: Write Linux hash
         run: sha256sum build-linux/HexorSteamTool.so | cut -d' ' -f1 > build-linux/HexorSteamTool.so.sha256
 
+      # Single-file payload: ship the .so under a versioned name so download
+      # URLs are immutable; the client renames it back to HexorSteamTool.so on
+      # install. No tarball — it only ever wrapped this one file.
       - name: Package Linux Release
-        run: tar -czf HexorSteamTool-${{ github.event.inputs.version }}-Linux-x64.tar.gz -C build-linux HexorSteamTool.so
+        run: cp build-linux/HexorSteamTool.so HexorSteamTool-${{ github.event.inputs.version }}-Linux-x64.so
 
       - name: Upload Linux to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.inputs.version }}
           files: |
-            HexorSteamTool-${{ github.event.inputs.version }}-Linux-x64.tar.gz
-            build-linux/HexorSteamTool.so
+            HexorSteamTool-${{ github.event.inputs.version }}-Linux-x64.so
 
       # Same `updates` branch as Windows: publish the raw .so + hash so the in-Steam
       # AppUpdater can fetch a binary (never the archive), then point latest.toml at it.

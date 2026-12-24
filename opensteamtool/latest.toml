@@ -1,5 +1,3 @@
-version      = "v2.0.0-hexor"
-linux_path   = "opensteamtool/v2.0.0-hexor/HexorSteamTool.so"
-linux_sha256 = "01431d971a6ee94c42e806048c1e2154d856f500c528d6c31a4ea213df8b1503"
+version = "v2.0.0-hexor"
 path    = "opensteamtool/v2.0.0-hexor/HexorSteamTool.dll"
-sha256  = "80589e6be2179a80f8b8fe61573f2a87fdbfb690ca85b421feef36b3e630fe78"
+sha256  = "285c7ab1398cd68ddd5b367ffa32763f4f714acf63464664bafaf9891c120e35"
